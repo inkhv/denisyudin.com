@@ -7,35 +7,60 @@ function setToken(next) {
   token=next;
   try { if(next) sessionStorage.setItem(sessionKey,next); else sessionStorage.removeItem(sessionKey) } catch {}
 }
+let relay, relayWindow;
+const pending=new Map();
+function acceptRelay(event,popup,nonce) {
+  const data=event.data;
+  if(event.origin!==local || event.source!==popup || data?.type!=='ai-stream-approved' ||
+     data.nonce!==nonce || !event.ports[0] || !/^[A-Za-z0-9_-]{40,64}$/.test(data.token||'')) return false;
+  relay=event.ports[0];relayWindow=popup;
+  relay.onmessage=({data})=>pending.get(data.id)?.(new Response(data.bytes,{status:data.status}));
+  setToken(data.token);
+  return true;
+}
+function relayRequest(path,options) {
+  return new Promise((resolve,reject)=>{
+    const id=crypto.randomUUID();
+    const timeout=setTimeout(()=>{pending.delete(id);reject(Error('Окно Codex не отвечает. Откройте подключение заново.'))},45000);
+    pending.set(id,response=>{clearTimeout(timeout);pending.delete(id);resolve(response)});
+    relay.postMessage({id,path,method:options.method||'GET',body:options.body});
+  });
+}
 export function connect() {
   if(token) return Promise.resolve();
   if(pairing) return pairing;
   const nonce=crypto.randomUUID();
   const url=local+'/connect?'+new URLSearchParams({origin:location.origin,nonce});
-  const popup=window.open(url,'ai-stream-codex-connect','popup,width=490,height=390');
+  const popup=window.open(url,'_blank','popup,width=490,height=390');
   if(!popup) return Promise.reject(Error('Разрешите всплывающее окно для подключения Codex.'));
-  pairing=(async()=>{
+  let approved,finished=false;
+  const signal=new Promise(resolve=>{approved=resolve});
+  function message(event){if(acceptRelay(event,popup,nonce)) approved()}
+  window.addEventListener('message',message);
+  const poll=async()=>{
     const deadline=Date.now()+120000;
-    try {
-      while(Date.now()<deadline) {
+    while(!finished && Date.now()<deadline) {
+      try {
         const response=await request('/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nonce})});
-        const approval=await response.json();
-        if(response.ok && /^[A-Za-z0-9_-]{40,64}$/.test(approval.token||'')) {
-          setToken(approval.token);
+        const data=await response.json();
+        if(/^[A-Za-z0-9_-]{40,64}$/.test(data.token||'')){
+          if(!finished){setToken(data.token);popup.close()}
           return;
         }
-        await new Promise(resolve=>setTimeout(resolve,850));
-      }
-      throw Error('Время подтверждения истекло. Подключите Codex заново.');
-    } finally { pairing=null; }
-  })();
+      } catch { /* The confirmed local window also offers a same-origin studio. */ }
+      if(!finished)await new Promise(resolve=>setTimeout(resolve,900));
+    }
+    if(!finished)throw Error('Браузер ограничил связь с Mac или подтверждение истекло. В окне подключения доступна локальная студия.');
+  };
+  pairing=Promise.race([signal,poll()]).finally(()=>{finished=true;pairing=null;window.removeEventListener('message',message)});
   return pairing;
 }
 async function request(path,options={}) {
   const {headers={},...rest}=options;
   let r;
   try {
-    r=await fetch(local+path,{...rest,mode:'cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(45000),
+    if(relay && !relayWindow.closed && path!=='/pair/claim')r=await relayRequest(path,rest);
+    else r=await fetch(local+path,{...rest,mode:'cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(45000),
       headers:{...headers,Authorization:'Bearer '+token}});
   } catch {throw Error('Нет связи со службой Codex на этом компьютере. Проверьте доступ браузера к локальной сети.')}
   if(!r.ok) {

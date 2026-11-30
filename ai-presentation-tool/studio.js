@@ -1,7 +1,7 @@
 import { covers } from '../ai-stream-ppt/covers.js';
 import { styles, sections, skills } from './catalog.js';
 import { mountWall } from './wall.js';
-import * as bridge from './bridge.js?v=studio2';
+import * as bridge from './bridge.js?v=studio3';
 
 const $ = id => document.getElementById(id);
 const styleById = new Map(styles.map(item => [item.id,item]));
@@ -297,7 +297,7 @@ $('connect').onclick=async()=>{
     try{await bridge.check();notice('Codex подключён к этой вкладке.')}catch(e){notice(e.message);refreshDraft()}
     return;
   }
-  try{notice('Подтвердите подключение в открывшемся окне.');await bridge.connect();notice('Codex подключён.');refreshDraft()}catch(e){notice(e.message)}
+  try{notice('Подтвердите доступ в окне Codex. Если браузер ограничивает локальную сеть, там же можно открыть студию на Mac.');await bridge.connect();notice('Codex подключён.');refreshDraft()}catch(e){notice(e.message)}
 };
 $('options').onclick=()=>$('settings').showModal();
 $('attachments').onchange=filesChanged;
