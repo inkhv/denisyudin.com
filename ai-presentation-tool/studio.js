@@ -276,6 +276,7 @@ function stopButton() {
 }
 function finishJob(m,result) {
   m.reply=result.message||'Запрос завершён.'; m.file=result.file||'';m.link=result.figma_url||'';
+  m.context=['done','question'].includes(result.state);
   m.pending=false; activeJob=null;busy=false;controls();notice('');refreshDraft();
   if(inBrief) $('brief').scrollTop=$('brief').scrollHeight;
 }
@@ -331,7 +332,7 @@ $('composer').onsubmit=async e=>{
     const eligible=draft.messages.filter(m=>!m.private);
     const history=eligible.flatMap(m=>m.agent&&m.reply?[{role:'user',text:m.text},{role:'assistant',text:m.reply}]:[{role:'user',text:m.text}]);
     history.push({role:'user',text:message});
-    const previous=eligible.filter(m=>m.file&&m.job).at(-1)?.job;
+    const previous=eligible.filter(m=>(m.context||m.file)&&m.job).at(-1)?.job;
     const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
       effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
       source:draft.source,target:draft.target,history,previous,files:await Promise.all(files.map(bridge.encodeFile))});
