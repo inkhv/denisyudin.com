@@ -9,8 +9,8 @@
   <title>Студия презентаций · AI Stream</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../ai-stream-ppt/fonts.css">
-  <link rel="stylesheet" href="./studio.css?v=studio4">
-  <script type="module" src="./studio.js?v=studio4"></script>
+  <link rel="stylesheet" href="./studio.css?v=studio5">
+  <script type="module" src="./studio.js?v=studio5"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -41,33 +41,36 @@
     <button id="veil" aria-label="Закрыть шаблоны" tabindex="-1" hidden></button>
     <main>
       <header class="top">
-        <div class="heading"><button id="show-templates" class="icon mobile" aria-label="Открыть шаблоны" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-panel"/></svg></button><h1 id="page-title">Стили презентаций</h1></div>
+        <div class="heading"><button id="show-templates" class="icon mobile" aria-label="Открыть шаблоны" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-panel"/></svg></button><h1 id="page-title">Студия презентаций</h1></div>
         <div class="top-actions">
-          <div class="modes" aria-label="Вид библиотеки"><button id="flow-mode" title="Поток" aria-label="Поток" aria-pressed="true"><svg><use href="#i-flow"/></svg><span>Поток</span></button><button id="grid-mode" title="Сетка" aria-label="Сетка" aria-pressed="false"><svg><use href="#i-grid"/></svg><span>Сетка</span></button></div>
           <button id="connect" class="connection" title="Подключить личный Codex"><i></i><span>Подключить Codex</span></button>
-          <button id="brief-mode" class="brief-toggle" aria-pressed="false"><svg><use href="#i-chat"/></svg><span>Бриф</span><span id="brief-count" hidden></span></button>
+          <nav class="workspace-nav" aria-label="Разделы студии">
+            <button id="library-mode" aria-controls="library" aria-pressed="true">Оформление</button>
+            <button id="brief-mode" aria-controls="brief" aria-pressed="false">Чат и файлы<span id="brief-count" hidden></span></button>
+          </nav>
         </div>
       </header>
       <section id="library" aria-label="Библиотека стилей Readymag">
-        <div class="catalog-caption"><span><i></i>RM Library</span><span>14 стилей</span></div>
+        <div class="catalog-caption"><div><h2>Стили из библиотеки RM</h2><p>Шаблон задаёт макеты слайдов, стиль меняет их оформление. Можно начать сразу с темы.</p></div><div class="modes" aria-label="Вид библиотеки"><button id="flow-mode" title="Поток" aria-label="Поток" aria-pressed="true"><svg><use href="#i-flow"/></svg><span>Поток</span></button><button id="grid-mode" title="Сетка" aria-label="Сетка" aria-pressed="false"><svg><use href="#i-grid"/></svg><span>Сетка</span></button></div></div>
         <div id="wall" tabindex="0" role="group" aria-label="Поток стилей. Перемещайтесь стрелками или перетаскивайте карточки."></div>
         <div id="grid" hidden></div>
       </section>
-      <section id="brief" aria-labelledby="page-title" hidden>
-        <div class="brief-body"><div class="brief-heading"><h2 id="chat-title">Бриф презентации</h2><button id="download" class="small-action" disabled><svg><use href="#i-save"/></svg>Скачать .md</button></div><p id="brief-info"></p><ol id="messages" aria-live="polite"></ol></div>
+      <section id="brief" aria-labelledby="chat-title" hidden>
+        <div class="brief-body"><div class="brief-heading"><h2 id="chat-title">Чат и файлы</h2><button id="download" class="small-action" title="Сохранить ваши сообщения и выбранное оформление в формате Markdown" hidden><svg><use href="#i-save"/></svg>Скачать текст задания</button></div><p id="brief-info"></p><ol id="messages" aria-live="polite"></ol></div>
       </section>
       <div class="dock"><form id="composer" autocomplete="off">
         <div id="chosen-template" class="selection" hidden><button type="button" id="template-detail"></button><button type="button" id="clear-template" aria-label="Снять шаблон"><svg><use href="#i-close"/></svg></button></div>
         <div id="chosen" class="selection" hidden><button type="button" id="chosen-detail"></button><button type="button" id="clear" aria-label="Снять оформление"><svg><use href="#i-close"/></svg></button></div>
         <div id="run-notice" role="status" hidden></div><div id="output-actions" hidden></div>
-        <textarea id="prompt" rows="2" placeholder="О чём ваша презентация?" aria-label="Сообщение в бриф" maxlength="16000"></textarea>
+        <div class="prompt-heading"><label for="prompt" id="prompt-label">Какую презентацию собрать?</label><button type="button" id="example">Вставить пример</button></div>
+        <textarea id="prompt" rows="2" placeholder="Укажите тему, для кого слайды и сколько их нужно." maxlength="16000"></textarea>
         <div class="composer-controls">
           <label class="select"><svg><use href="#i-model"/></svg><span aria-hidden="true" id="model-name">GPT-6.2 Sol</span><select id="model" aria-label="Модель для сборки"><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.2-astra">GPT-6.2 Astra</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><svg><use href="#i-level"/></svg><span aria-hidden="true" id="effort-name">Средняя глубина</span><span aria-hidden="true" id="effort-short">Средне</span><select id="effort" aria-label="Глубина погружения"><option value="Быстро">Быстро</option><option selected value="Средняя глубина">Средняя глубина</option><option value="Глубоко">Глубоко</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><span aria-hidden="true" id="format-name">PowerPoint</span><select id="format" aria-label="Результат сборки"><option value="pptx">PowerPoint</option><option value="html">HTML</option><option value="figma">Figma</option><option value="chat">Чат</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <button type="button" class="settings-button" id="options" title="Файлы, источники и пресеты" aria-label="Файлы, источники и пресеты"><span>＋</span><span id="file-count"></span></button>
           <button id="privacy" type="button" role="switch" aria-checked="false" aria-label="Конфиденциальные данные" title="Конфиденциальный бриф хранится только в памяти"><svg class="lock"><use href="#i-lock"/></svg><span>Конфиденциально</span><i class="switch"></i></button>
-          <button id="send" type="submit" aria-label="Отправить в Codex" disabled><svg><use href="#i-up"/></svg></button>
+          <button id="send" type="submit" disabled><span id="send-label">Собрать PowerPoint</span><svg aria-hidden="true"><use href="#i-up"/></svg></button>
         </div>
       </form><div class="statusline"><span id="storage-note"></span><span class="key-hint">Enter <span>↵</span></span></div></div>
     </main>

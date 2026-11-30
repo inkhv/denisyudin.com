@@ -32,7 +32,7 @@ function restore() {
   return clean;
 }
 const draft = restore();
-let isPrivate = false, inputWasPrivate = false, inBrief = false;
+let isPrivate = false, inputWasPrivate = false, inBrief = Boolean(draft.messages.length);
 let viewMode = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'grid' : 'flow';
 let inspecting = null, activeJob = null, busy = false, retry = null, pollTimer;
 function storeDraft() {
@@ -43,10 +43,10 @@ function storeDraft() {
       storageOK = true;
     } catch { storageOK = false }
   }
-  $('storage-note').textContent = isPrivate ? 'Конфиденциальный бриф · только в памяти до перезагрузки' :
-    !storageOK ? 'Локальный бриф · только в памяти до перезагрузки' :
+  $('storage-note').textContent = isPrivate ? 'Личные заметки хранятся в памяти до перезагрузки' :
+    !storageOK ? 'Черновик хранится в памяти до перезагрузки' :
     draft.messages.some(m=>m.private) || inputWasPrivate ? 'Приватный текст остаётся в памяти · новые сообщения сохраняются в этой вкладке' :
-    'Локальный бриф · сохраняется в этой вкладке';
+    bridge.connected() ? 'Черновик сохраняется в этой вкладке' : 'Для сборки нужен Mac с настроенным Codex.';
 }
 function el(tag,cls,content) {
   const node=document.createElement(tag);
@@ -130,7 +130,7 @@ function renderMode() {
   $('brief').hidden=!inBrief;
   $('wall').hidden=inBrief || viewMode!=='flow';
   $('grid').hidden=inBrief || viewMode!=='grid';
-  $('page-title').textContent=inBrief?'Рабочий бриф':'Стили презентаций';
+  $('library-mode').setAttribute('aria-pressed',String(!inBrief));
   $('flow-mode').setAttribute('aria-pressed',String(!inBrief&&viewMode==='flow'));
   $('grid-mode').setAttribute('aria-pressed',String(!inBrief&&viewMode==='grid'));
   $('brief-mode').setAttribute('aria-pressed',String(inBrief));
@@ -152,6 +152,21 @@ function syncSelection() {
     else button.setAttribute('aria-pressed',String(button.dataset.id===draft.template));
   }
 }
+const formatActions = {
+  pptx:'Собрать PowerPoint', html:'Собрать HTML', figma:'Собрать в Figma', chat:'Спросить Codex'
+};
+const exampleTask = 'Собери пять слайдов по «Сказке о рыбаке и рыбке» для третьего класса. Покажи, как менялись просьбы старухи. Заверши вопросом для обсуждения.';
+function updateComposer() {
+  const local = isPrivate || inputWasPrivate;
+  const followUp = draft.messages.some(m => !m.private && (m.context || m.file));
+  $('prompt-label').textContent = local ? 'Личная заметка' : followUp ? 'Что изменить или уточнить?' :
+    draft.format === 'chat' ? 'Что обсудить с Codex?' : 'Какую презентацию собрать?';
+  $('prompt').placeholder = local ? 'Запись останется в этой вкладке.' : followUp ? 'Например, сократи заголовок второго слайда.' :
+    draft.format === 'chat' ? 'Например, предложи план выступления для команды.' : 'Укажите тему, для кого слайды и сколько их нужно.';
+  $('send-label').textContent = local ? 'Добавить заметку' : busy ? (activeJob ? 'Codex работает…' : 'Отправляем…') : formatActions[draft.format];
+  $('send').disabled = busy || !draft.text.trim();
+  $('example').hidden = local || busy || draft.messages.length > 0 || Boolean(draft.text);
+}
 function refreshDraft() {
   const d=draft;
   $('model').value=d.model; $('effort').value=d.effort; $('prompt').value=d.text;
@@ -163,10 +178,9 @@ function refreshDraft() {
   $('connect').setAttribute('aria-label',bridge.connected()?'Проверить подключение Codex':'Подключить личный Codex');
   for(const key of ['model','effort','format','options']) $(key).disabled=busy || isPrivate;
   $('privacy').disabled=busy;
-  $('send').setAttribute('aria-label',isPrivate||inputWasPrivate?'Добавить в локальный бриф':'Отправить в Codex');
+  updateComposer();
   $('effort-name').textContent=d.effort;
   $('effort-short').textContent=d.effort===efforts[1]?'Средне':d.effort;
-  $('send').disabled=busy || !d.text.trim();
   $('privacy').setAttribute('aria-checked',String(isPrivate));
   $('privacy').title=isPrivate?'Сохранять новые сообщения в этой вкладке':'Удалить сохранённую копию брифа и работать в памяти';
   syncSelection();
@@ -183,9 +197,12 @@ function refreshDraft() {
     }
     return [el('li','user',m.text),reply];
   }));
-  $('download').disabled=!d.messages.length;
-  $('brief-info').textContent=isPrivate?'Эти записи остаются в памяти вкладки.':'Уточните задачу следующим сообщением. Готовые файлы доступны для скачивания в течение 8 часов.';
-  $('chat-title').textContent=isPrivate?'Конфиденциальный бриф':'Бриф презентации';
+  $('download').hidden=!d.messages.length;
+  $('chat-title').textContent=d.messages.length ? 'Чат и файлы' : isPrivate ? 'Здесь будут ваши заметки' : 'Здесь появится результат';
+  $('brief-info').textContent=isPrivate ? 'Добавляйте заметки в поле внизу. Они останутся в памяти вкладки до перезагрузки. Перед закрытием можно скачать текст задания.' :
+    !d.messages.length ? 'Опишите задачу в поле внизу и отправьте её в Codex. В этом разделе появятся ответы, а после сборки — ссылка на готовую презентацию.' :
+    d.messages.some(m=>m.file || m.link) ? 'Готовая презентация доступна под ответом Codex. Чтобы внести правки, отправьте следующее сообщение в этой вкладке.' :
+    'Здесь собраны ваши сообщения и ответы. Продолжить работу можно в поле внизу.';
   storeDraft();
 }
 function download() {
@@ -217,7 +234,8 @@ document.addEventListener('keydown',e=>{
 });
 $('flow-mode').onclick=()=>gallery('flow');
 $('grid-mode').onclick=()=>gallery('grid');
-$('brief-mode').onclick=()=>{inBrief=!inBrief; renderMode()};
+$('library-mode').onclick=()=>gallery(viewMode);
+$('brief-mode').onclick=()=>{inBrief=true; renderMode()};
 $('detail').querySelector('.dialog-close').onclick=()=>$('detail').close();
 $('detail').addEventListener('click',e=>{
   if(e.target!==$('detail')) return;
@@ -250,7 +268,11 @@ $('privacy').onclick=()=>{
 };
 $('prompt').oninput=()=>{draft.text=$('prompt').value;
   inputWasPrivate=Boolean(draft.text) && (inputWasPrivate || isPrivate);
-  $('send').disabled=busy || !draft.text.trim(); storeDraft()};
+  updateComposer(); storeDraft()};
+$('example').onclick=()=>{
+  draft.text=draft.format==='chat' ? 'Предложи план из пяти слайдов по «Сказке о рыбаке и рыбке» для третьего класса.' : exampleTask;
+  refreshDraft(); $('prompt').focus(); $('prompt').setSelectionRange(0,0); $('prompt').scrollTop=0;
+};
 $('prompt').onkeydown=e=>{
   if (e.key==='Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) {
     e.preventDefault(); if(!$('send').disabled) $('composer').requestSubmit();
@@ -323,7 +345,7 @@ $('composer').onsubmit=async e=>{
   const message=draft.text.trim();if(!message)return;
   if(isPrivate||inputWasPrivate){
     draft.messages.push({text:message,reply:'Запись сохранена только в памяти вкладки.',private:true});draft.text='';
-    inputWasPrivate=false;inBrief=true;renderMode();refreshDraft();return;
+    inputWasPrivate=false;inBrief=true;renderMode();refreshDraft();$('brief').scrollTop=$('brief').scrollHeight;return;
   }
   if(draft.format==='figma'&&!draft.target){$('settings').showModal();$('target-figma').focus();return}
   const files=Array.from($('attachments').files);
@@ -346,7 +368,7 @@ $('composer').onsubmit=async e=>{
     retry=null;$('attachments').value='';filesChanged();
     inBrief=true;renderMode();refreshDraft();await watch(m);
   }catch(err){
-    busy=false;refreshDraft();notice(err.message);
+    busy=false;refreshDraft();notice(err.status===409 ? 'На этом Mac уже идёт сборка. Ваш текст остался в поле. Отправьте его ещё раз, когда сборка закончится.' : err.message);
     if(err.status===410){for(const m of draft.messages){delete m.job;delete m.file}storeDraft()}
   }
 };
