@@ -86,8 +86,9 @@ export async function submit(spec) {
 }
 export async function status(id){return (await request('/jobs/'+id)).json()}
 export async function cancel(id){return (await request('/jobs/'+id+'/cancel',{method:'POST'})).json()}
+export async function fileBlob(id){return (await request('/jobs/'+id+'/file')).blob()}
 export async function downloadFile(id,name){
-  const blob=await (await request('/jobs/'+id+'/file')).blob();
+  const blob=await fileBlob(id);
   const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
 }

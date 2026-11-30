@@ -1,7 +1,7 @@
 import { covers } from '../ai-stream-ppt/covers.js';
 import { styles, sections, skills } from './catalog.js';
 import { mountWall } from './wall.js';
-import * as bridge from './bridge.js?v=studio4';
+import * as bridge from './bridge.js?v=studio6';
 
 const $ = id => document.getElementById(id);
 const styleById = new Map(styles.map(item => [item.id,item]));
@@ -152,13 +152,63 @@ function syncSelection() {
     else button.setAttribute('aria-pressed',String(button.dataset.id===draft.template));
   }
 }
+let imageRetry, preview;
+function clearPreview() {
+  if(preview?.url) URL.revokeObjectURL(preview.url);
+  preview=null;
+}
+function showImage(message,img) {
+  if(preview?.job !== message.job) {
+    clearPreview();
+    const next={job:message.job};
+    preview=next;
+    next.loading=bridge.fileBlob(message.job).then(blob=>{
+      if(preview===next) next.url=URL.createObjectURL(new Blob([blob],{type:'image/png'}));
+      return next.url;
+    });
+  }
+  const current=preview;
+  current.loading.then(url=>{if(url && img.isConnected) img.src=url}).catch(()=>{
+    if(preview===current) clearPreview();
+    img.hidden=true;
+  });
+}
+function selectedImages() {
+  return draft.messages.filter(m=>m.kind==='image' && m.file && m.job && m.attached && !m.private);
+}
+function toggleImage(m) {
+  if(isPrivate || busy)return;
+  if(!m.attached && selectedImages().length + $('attachments').files.length >= 6){
+    notice('К заданию можно приложить до шести исходников.');return;
+  }
+  m.attached=!m.attached;refreshDraft();
+  if(m.attached) $('prompt').focus();
+}
+function renderImage(m,reply,lastImage) {
+  const img=el('img','image-preview');img.alt=m.text;
+  const actions=el('div','image-actions');
+  const download=el('button','result-file','Скачать PNG');
+  download.onclick=()=>bridge.downloadFile(m.job,m.file).catch(e=>notice(e.message));
+  const attach=el('button','result-file',m.attached?'Убрать из задания':'К презентации');
+  attach.disabled=busy || isPrivate;attach.onclick=()=>toggleImage(m);
+  actions.append(download,attach);
+  if(inBrief && bridge.connected() && (preview?.job===m.job || !preview && lastImage===m)) {
+    showImage(m,img);
+  } else {
+    img.hidden=true;
+    const show=el('button','result-file','Посмотреть');
+    show.onclick=()=>{img.hidden=false;showImage(m,img);show.remove()};
+    actions.prepend(show);
+  }
+  reply.append(img,actions);
+}
 const formatActions = {
   pptx:'Собрать PowerPoint', html:'Собрать HTML', figma:'Собрать в Figma', chat:'Спросить Codex'
 };
 const exampleTask = 'Собери пять слайдов по «Сказке о рыбаке и рыбке» для третьего класса. Покажи, как менялись просьбы старухи. Заверши вопросом для обсуждения.';
 function updateComposer() {
   const local = isPrivate || inputWasPrivate;
-  const followUp = draft.messages.some(m => !m.private && (m.context || m.file));
+  const followUp = draft.messages.some(m => !m.private && m.kind!=='image' && (m.context || m.file));
   $('prompt-label').textContent = local ? 'Личная заметка' : followUp ? 'Что изменить или уточнить?' :
     draft.format === 'chat' ? 'Что обсудить с Codex?' : 'Какую презентацию собрать?';
   $('prompt').placeholder = local ? 'Запись останется в этой вкладке.' : followUp ? 'Например, сократи заголовок второго слайда.' :
@@ -178,6 +228,13 @@ function refreshDraft() {
   $('connect').setAttribute('aria-label',bridge.connected()?'Проверить подключение Codex':'Подключить личный Codex');
   for(const key of ['model','effort','format','options']) $(key).disabled=busy || isPrivate;
   $('privacy').disabled=busy;
+  $('open-image').disabled=busy || isPrivate;
+  $('image-attachments').replaceChildren(...selectedImages().map(m=>{
+    const button=el('button','selection');button.type='button';button.disabled=busy || isPrivate;
+    button.title='Убрать иллюстрацию из задания';button.setAttribute('aria-label','Убрать иллюстрацию '+m.text);
+    button.append(el('span',null,'Иллюстрация · '+m.text),icon('close'));button.onclick=()=>toggleImage(m);
+    return button;
+  }));
   updateComposer();
   $('effort-name').textContent=d.effort;
   $('effort-short').textContent=d.effort===efforts[1]?'Средне':d.effort;
@@ -186,9 +243,11 @@ function refreshDraft() {
   syncSelection();
   $('brief-count').textContent=d.messages.length;
   $('brief-count').hidden=!d.messages.length;
+  const lastImage=d.messages.findLast(m=>m.kind==='image' && m.file && !m.private);
   $('messages').replaceChildren(...d.messages.flatMap(m=>{
-    const reply=el('li','reply'); reply.append(el('strong',null,m.agent?'Codex':'Студия'),document.createTextNode(m.reply));
-    if(m.file && m.job) {
+    const reply=el('li','reply'); reply.append(el('strong',null,m.kind==='image'?'Krea · '+m.imageModel:m.agent?'Codex':'Студия'),document.createTextNode(m.reply));
+    if(m.kind==='image' && m.file && m.job && !m.private) renderImage(m,reply,lastImage);
+    else if(m.file && m.job) {
       const button=el('button','result-file','Скачать '+m.file);button.onclick=()=>bridge.downloadFile(m.job,m.file).catch(e=>notice(e.message));
       reply.append(button);
     }
@@ -201,7 +260,7 @@ function refreshDraft() {
   $('chat-title').textContent=d.messages.length ? 'Чат и файлы' : isPrivate ? 'Здесь будут ваши заметки' : 'Здесь появится результат';
   $('brief-info').textContent=isPrivate ? 'Добавляйте заметки в поле внизу. Они останутся в памяти вкладки до перезагрузки. Перед закрытием можно скачать текст задания.' :
     !d.messages.length ? 'Опишите задачу в поле внизу и отправьте её в Codex. В этом разделе появятся ответы, а после сборки — ссылка на готовую презентацию.' :
-    d.messages.some(m=>m.file || m.link) ? 'Готовая презентация доступна под ответом Codex. Чтобы внести правки, отправьте следующее сообщение в этой вкладке.' :
+    d.messages.some(m=>m.kind!=='image' && (m.file || m.link)) ? 'Готовая презентация доступна под ответом Codex. Чтобы внести правки, отправьте следующее сообщение в этой вкладке.' :
     'Здесь собраны ваши сообщения и ответы. Продолжить работу можно в поле внизу.';
   storeDraft();
 }
@@ -235,7 +294,7 @@ document.addEventListener('keydown',e=>{
 $('flow-mode').onclick=()=>gallery('flow');
 $('grid-mode').onclick=()=>gallery('grid');
 $('library-mode').onclick=()=>gallery(viewMode);
-$('brief-mode').onclick=()=>{inBrief=true; renderMode()};
+$('brief-mode').onclick=()=>{inBrief=true; renderMode();refreshDraft()};
 $('detail').querySelector('.dialog-close').onclick=()=>$('detail').close();
 $('detail').addEventListener('click',e=>{
   if(e.target!==$('detail')) return;
@@ -257,6 +316,7 @@ $('privacy').onclick=()=>{
   if(busy)return;
   isPrivate=!isPrivate;
   if (isPrivate) {
+    clearPreview();imageRetry=null;$('image-prompt').value='';
     // Switching on protects even the text already entered before the switch.
     draft.messages.forEach(m=>{m.private=true});
     inputWasPrivate=Boolean(draft.text); retry=null;
@@ -291,20 +351,21 @@ function notice(text){$('run-notice').textContent=text;$('run-notice').hidden=!t
 function controls(items=[]) {
   $('output-actions').replaceChildren(...items);$('output-actions').hidden=!items.length;
 }
-function stopButton() {
-  const b=el('button',null,'Остановить');b.type='button';
-  b.onclick=async()=>{try{await bridge.cancel(activeJob);b.disabled=true;notice('Останавливаю сборку…')}catch(e){notice(e.message)}};
+function stopButton(imageJob) {
+  const b=el('button',null,imageJob?'Прекратить ожидание':'Остановить');b.type='button';
+  b.onclick=async()=>{try{await bridge.cancel(activeJob);b.disabled=true;notice(imageJob?'Прекращаю ожидание Krea…':'Останавливаю сборку…')}catch(e){notice(e.message)}};
   return b;
 }
 function finishJob(m,result) {
   m.reply=result.message||'Запрос завершён.'; m.file=result.file||'';m.link=result.figma_url||'';
-  m.context=['done','question'].includes(result.state);
+  m.context=m.kind!=='image' && ['done','question'].includes(result.state);
+  if(m.kind==='image' && m.file) clearPreview();
   m.pending=false; activeJob=null;busy=false;controls();notice('');refreshDraft();
   if(inBrief) $('brief').scrollTop=$('brief').scrollHeight;
 }
 async function watch(m) {
   clearTimeout(pollTimer);
-  activeJob=m.job;busy=true;controls([stopButton()]);
+  activeJob=m.job;busy=true;controls([stopButton(m.kind==='image')]);
   try {
     const result=await bridge.status(m.job);
     if(['done','question','error','cancelled'].includes(result.state))return finishJob(m,result);
@@ -326,6 +387,40 @@ $('connect').onclick=async()=>{
     return;
   }
   try{notice('Подтвердите доступ в окне Codex. Если браузер ограничивает локальную сеть, там же можно открыть студию на Mac.');await bridge.connect();notice('Codex подключён.');refreshDraft()}catch(e){notice(e.message)}
+};
+$('open-image').onclick=()=>{
+  if(isPrivate || busy)return;
+  $('image-status').hidden=true;$('image-dialog').showModal();$('image-prompt').focus();
+};
+$('close-image').onclick=()=>$('image-dialog').close();
+$('image-form').onsubmit=async e=>{
+  e.preventDefault();
+  if(isPrivate || busy)return;
+  const prompt=$('image-prompt').value.trim(), image_model=$('image-model').value, ratio=$('image-ratio').value;
+  const imageModel=$('image-model').selectedOptions[0].textContent;
+  if(prompt.length<3){$('image-status').hidden=false;$('image-status').textContent='Добавьте хотя бы три знака в описание.';return}
+  const fingerprint=JSON.stringify([prompt,image_model,ratio]);
+  if(imageRetry?.fingerprint!==fingerprint) imageRetry={fingerprint,id:crypto.randomUUID()};
+  busy=true;
+  for(const id of ['generate-image','close-image','image-model','image-ratio','image-prompt']) $(id).disabled=true;
+  $('image-dialog').oncancel=e=>e.preventDefault();
+  const status=$('image-status');status.hidden=false;
+  try {
+    status.textContent='Подключаем студию. При запросе подтвердите доступ в окне Codex.';
+    if(!bridge.connected())await bridge.connect();
+    if(!(await bridge.check()).image_generation)throw Error('Обновите локальную службу студии на Mac, чтобы создавать иллюстрации.');
+    status.textContent='Передаём описание в Krea…';
+    const {id}=await bridge.submit({request_id:imageRetry.id,private:false,format:'image',image_model,ratio,prompt});
+    const m={kind:'image',imageModel,text:prompt,reply:'Krea создаёт иллюстрацию…',job:id,pending:true};
+    draft.messages.push(m);imageRetry=null;$('image-prompt').value='';$('image-dialog').close();
+    inBrief=true;renderMode();refreshDraft();await watch(m);
+  }catch(err){
+    busy=false;status.textContent=err.status===409?'Mac занят другой задачей. Отправьте описание после её завершения.':err.message;
+    refreshDraft();
+  }finally{
+    for(const id of ['generate-image','close-image','image-model','image-ratio','image-prompt']) $(id).disabled=false;
+    $('image-dialog').oncancel=null;
+  }
 };
 $('options').onclick=()=>$('settings').showModal();
 $('attachments').onchange=filesChanged;
@@ -349,22 +444,24 @@ $('composer').onsubmit=async e=>{
   }
   if(draft.format==='figma'&&!draft.target){$('settings').showModal();$('target-figma').focus();return}
   const files=Array.from($('attachments').files);
-  if(files.length>6||files.reduce((sum,f)=>sum+f.size,0)>32*1024**2){notice('Можно приложить до 6 файлов общим объёмом до 32 МБ.');return}
+  const images=selectedImages().map(m=>m.job);
+  if(files.length+images.length>6||files.reduce((sum,f)=>sum+f.size,0)>32*1024**2){notice('Можно приложить до 6 файлов общим объёмом до 32 МБ.');return}
   busy=true;refreshDraft();
-  const fingerprint=JSON.stringify([message,draft.format,draft.model,draft.effort,draft.template,draft.choice,draft.extra,draft.target,draft.source,draft.messages.length,files.map(f=>[f.name,f.lastModified,f.size])]);
+  const fingerprint=JSON.stringify([message,draft.format,draft.model,draft.effort,draft.template,draft.choice,draft.extra,draft.target,draft.source,draft.messages.length,images,files.map(f=>[f.name,f.lastModified,f.size])]);
   if(retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
   try{
     if(!bridge.connected()){notice('Подтвердите подключение в окне Codex.');await bridge.connect()}
     refreshDraft();notice('Передаю запрос в Codex…');
-    const eligible=draft.messages.filter(m=>!m.private);
+    const eligible=draft.messages.filter(m=>!m.private && m.kind!=='image');
     const history=eligible.flatMap(m=>m.agent&&m.reply?[{role:'user',text:m.text},{role:'assistant',text:m.reply}]:[{role:'user',text:m.text}]);
     history.push({role:'user',text:message});
     const previous=eligible.filter(m=>(m.context||m.file)&&m.job).at(-1)?.job;
     const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
       effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
-      source:draft.source,target:draft.target,history,previous,files:await Promise.all(files.map(bridge.encodeFile))});
+      source:draft.source,target:draft.target,history,previous,images,files:await Promise.all(files.map(bridge.encodeFile))});
     const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true};
     draft.messages.push(m);if(draft.text.trim()===message)draft.text='';
+    selectedImages().forEach(m=>{m.attached=false});
     retry=null;$('attachments').value='';filesChanged();
     inBrief=true;renderMode();refreshDraft();await watch(m);
   }catch(err){

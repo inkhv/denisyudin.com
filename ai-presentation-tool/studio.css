@@ -201,3 +201,15 @@ li.reply { white-space:pre-wrap }
 }
 @media(max-width:700px){.composer-controls{row-gap:5px}#send{margin-left:auto}.settings-button{height:30px;padding:0 7px}.top{padding-inline:8px}.dock{max-height:48dvh;overflow-y:auto} }
 .result-file{display:table;margin-top:8px;background:#423129;border:1px solid #6c4a3e;border-radius:8px;padding:7px 12px;color:#ffd2c1;font-size:13px}
+
+#image-form label { display: grid; gap: 5px; margin-top: 16px; font-size: 13px }
+#image-form textarea, #image-form select { width: 100%; padding: 9px; color: var(--ink); background: #252321; border: 1px solid #494644; border-radius: 8px; font: inherit }
+#image-form textarea { margin-top: 5px; resize: vertical }
+.image-settings { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px }
+.image-cost, #image-status { margin: 14px 0 0; color: var(--muted); font-size: 13px }
+#image-status { color: #ffc1a8 }
+#messages .image-preview { display: block; max-width: 100%; max-height: 225px; margin-top: 10px; border-radius: 8px }
+.image-actions { display: flex; flex-wrap: wrap; gap: 6px }
+#image-attachments button { max-width: 100%; padding: 3px 7px; font-size: 12px }
+#image-attachments button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+#image-form .apply:disabled, #open-image:disabled { opacity: .5 }

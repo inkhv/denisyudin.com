@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#111111">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src http://127.0.0.1:18790; form-action 'none'; object-src 'none'; base-uri 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob:; font-src 'self'; connect-src http://127.0.0.1:18790; form-action 'none'; object-src 'none'; base-uri 'none'">
   <title>Студия презентаций · AI Stream</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="../ai-stream-ppt/fonts.css">
-  <link rel="stylesheet" href="./studio.css?v=studio5">
-  <script type="module" src="./studio.js?v=studio5"></script>
+  <link rel="stylesheet" href="./studio.css?v=studio6">
+  <script type="module" src="./studio.js?v=studio6"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -61,6 +61,7 @@
       <div class="dock"><form id="composer" autocomplete="off">
         <div id="chosen-template" class="selection" hidden><button type="button" id="template-detail"></button><button type="button" id="clear-template" aria-label="Снять шаблон"><svg><use href="#i-close"/></svg></button></div>
         <div id="chosen" class="selection" hidden><button type="button" id="chosen-detail"></button><button type="button" id="clear" aria-label="Снять оформление"><svg><use href="#i-close"/></svg></button></div>
+        <div id="image-attachments"></div>
         <div id="run-notice" role="status" hidden></div><div id="output-actions" hidden></div>
         <div class="prompt-heading"><label for="prompt" id="prompt-label">Какую презентацию собрать?</label><button type="button" id="example">Вставить пример</button></div>
         <textarea id="prompt" rows="2" placeholder="Укажите тему, для кого слайды и сколько их нужно." maxlength="16000"></textarea>
@@ -69,6 +70,7 @@
           <label class="select"><svg><use href="#i-level"/></svg><span aria-hidden="true" id="effort-name">Средняя глубина</span><span aria-hidden="true" id="effort-short">Средне</span><select id="effort" aria-label="Глубина погружения"><option value="Быстро">Быстро</option><option selected value="Средняя глубина">Средняя глубина</option><option value="Глубоко">Глубоко</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><span aria-hidden="true" id="format-name">PowerPoint</span><select id="format" aria-label="Результат сборки"><option value="pptx">PowerPoint</option><option value="html">HTML</option><option value="figma">Figma</option><option value="chat">Чат</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <button type="button" class="settings-button" id="options" title="Файлы, источники и пресеты" aria-label="Файлы, источники и пресеты"><span>＋</span><span id="file-count"></span></button>
+          <button type="button" class="settings-button" id="open-image" aria-haspopup="dialog">Иллюстрация</button>
           <button id="privacy" type="button" role="switch" aria-checked="false" aria-label="Конфиденциальные данные" title="Конфиденциальный бриф хранится только в памяти"><svg class="lock"><use href="#i-lock"/></svg><span>Конфиденциально</span><i class="switch"></i></button>
           <button id="send" type="submit" disabled><span id="send-label">Собрать PowerPoint</span><svg aria-hidden="true"><use href="#i-up"/></svg></button>
         </div>
@@ -89,5 +91,17 @@
     <p id="settings-note">Для переноса PowerPoint в Figma приложите .pptx и выберите формат Figma. Для обратного экспорта укажите источник и выберите PowerPoint.</p>
     <button class="apply" type="button" id="save-settings">Готово</button>
   </div></dialog>
+  <dialog id="image-dialog" aria-labelledby="image-title">
+    <form id="image-form" class="detail-body">
+      <div class="brief-heading"><h2 id="image-title">Создать иллюстрацию</h2><button class="icon" type="button" id="close-image" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div>
+      <label for="image-prompt">Что изобразить?</label>
+      <textarea id="image-prompt" rows="4" minlength="3" maxlength="4000" required placeholder="Например, золотая рыбка у лодки на рассвете, книжная иллюстрация без текста"></textarea>
+      <div class="image-settings"><label>Модель<select id="image-model"><option value="openai/gpt-image-2.5-flare">GPT Image 2.5 Flare</option><option value="google/nano-banana-2.1">Nano Banana 2.1</option></select></label>
+      <label>Пропорции<select id="image-ratio"><option>16:9</option><option>1:1</option><option>9:16</option></select></label></div>
+      <p class="image-cost">В Krea уйдёт только описание иллюстрации. Одна картинка в 1K расходует кредиты вашего аккаунта Krea.</p>
+      <p id="image-status" role="status" hidden></p>
+      <button class="apply" type="submit" id="generate-image">Сгенерировать в Krea</button>
+    </form>
+  </dialog>
   <noscript>Для работы студии включите JavaScript в браузере.</noscript>
 </body></html>
