@@ -1,6 +1,7 @@
 import { covers } from '../ai-stream-ppt/covers.js';
 import { styles, sections, skills } from './catalog.js';
 import { mountWall } from './wall.js';
+import * as bridge from './bridge.js?v=studio2';
 
 const $ = id => document.getElementById(id);
 const styleById = new Map(styles.map(item => [item.id,item]));
@@ -10,16 +11,20 @@ const galleryOrder = [7,6,2,5,11,3,13,4,10,14,9,1,8,12].map(i => styleById.get('
 const models = Array.from($('model').options,o=>o.value);
 const efforts = Array.from($('effort').options,o=>o.value);
 const storageKey = 'ai-stream-presentation.brief.v1';
-const newDraft = () => ({ choice:null, model:models[0], effort:efforts[1], text:'', messages:[] });
+const newDraft = () => ({ template:null, choice:null, model:models[0], effort:efforts[1], text:'', messages:[], format:'pptx', source:'', target:'', extra:'' });
 let storageOK = true;
 function restore() {
   const clean = newDraft();
   try {
     const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
     if (!data || typeof data !== 'object') return clean;
-    if (catalog.has(data.choice)) clean.choice = data.choice;
+    if (styleById.has(data.choice)) clean.choice = data.choice;
+    const template=data.template || data.choice;
+    if (templates.some(t=>t.id===template)) clean.template=template;
     if (models.includes(data.model)) clean.model = data.model;
     if (efforts.includes(data.effort)) clean.effort = data.effort;
+    if (['chat','html','pptx','figma'].includes(data.format)) clean.format=data.format;
+    for (const k of ['source','target','extra']) if(typeof data[k]==='string') clean[k]=data[k].slice(0,1024);
     if (typeof data.text === 'string') clean.text = data.text.slice(0,16000);
     if (Array.isArray(data.messages)) clean.messages = data.messages.filter(m =>
       m && typeof m.text === 'string' && typeof m.reply === 'string');
@@ -29,7 +34,7 @@ function restore() {
 const draft = restore();
 let isPrivate = false, inputWasPrivate = false, inBrief = false;
 let viewMode = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'grid' : 'flow';
-let inspecting = null;
+let inspecting = null, activeJob = null, busy = false, retry = null, pollTimer;
 function storeDraft() {
   if (!isPrivate) {
     try {
@@ -98,7 +103,7 @@ function renderTemplates() {
   const items=templates.filter(t=>(t.title+' '+t.type).toLocaleLowerCase('ru').includes(query));
   $('template-count').textContent=items.length;
   $('templates').replaceChildren(...items.map(item=>{
-    const b=el('button','template'); b.dataset.id=item.id; b.setAttribute('aria-pressed',String(item.id===draft.choice));
+    const b=el('button','template'); b.dataset.id=item.id; b.setAttribute('aria-pressed',String(item.id===draft.template));
     b.append(picture(item,'thumb'),el('span',null,item.title));
     b.addEventListener('click',()=> {sidebar(false); inspect(item)}); return b;
   }));
@@ -134,44 +139,61 @@ function renderMode() {
 function gallery(mode) { viewMode=mode; inBrief=false; renderMode() }
 function syncSelection() {
   const item=catalog.get(draft.choice);
-  $('chosen').hidden=!item;
+  const template=catalog.get(draft.template);
+  $('chosen-template').hidden=!template;
+  $('template-detail').textContent=template?'Шаблон · '+template.title:'';
+  const extra=$('extra-preset').value;
+  $('chosen').hidden=!item && !extra;
+  $('chosen-detail').title=extra?'Параметры пресета':'Посмотреть оформление';
   $('chosen-detail').textContent=item ? (styleById.has(item.id)?'Стиль · ':'Шаблон · ')+item.title : '';
+  if(extra) $('chosen-detail').textContent='Пресет · '+$('extra-preset').selectedOptions[0].textContent;
   for(const button of document.querySelectorAll('.template,.card')) {
     if(button.classList.contains('card')) setCardState(button);
-    else button.setAttribute('aria-pressed',String(button.dataset.id===draft.choice));
+    else button.setAttribute('aria-pressed',String(button.dataset.id===draft.template));
   }
 }
 function refreshDraft() {
   const d=draft;
   $('model').value=d.model; $('effort').value=d.effort; $('prompt').value=d.text;
-  $('model-name').textContent=d.model; $('effort-name').textContent=d.effort;
+  $('model-name').textContent=$('model').selectedOptions[0].textContent;
+  $('format').value=d.format; $('format-name').textContent=$('format').selectedOptions[0].textContent;
+  $('source-figma').value=d.source; $('target-figma').value=d.target; $('extra-preset').value=d.extra;
+  $('connect').classList.toggle('online',bridge.connected()); $('connect').querySelector('span').textContent=bridge.connected()?'Codex подключён':'Подключить Codex';
+  $('connect').disabled=isPrivate || busy;
+  $('connect').setAttribute('aria-label',bridge.connected()?'Проверить подключение Codex':'Подключить личный Codex');
+  for(const key of ['model','effort','format','options']) $(key).disabled=busy || isPrivate;
+  $('privacy').disabled=busy;
+  $('send').setAttribute('aria-label',isPrivate||inputWasPrivate?'Добавить в локальный бриф':'Отправить в Codex');
+  $('effort-name').textContent=d.effort;
   $('effort-short').textContent=d.effort===efforts[1]?'Средне':d.effort;
-  $('send').disabled=!d.text.trim();
+  $('send').disabled=busy || !d.text.trim();
   $('privacy').setAttribute('aria-checked',String(isPrivate));
   $('privacy').title=isPrivate?'Сохранять новые сообщения в этой вкладке':'Удалить сохранённую копию брифа и работать в памяти';
   syncSelection();
   $('brief-count').textContent=d.messages.length;
   $('brief-count').hidden=!d.messages.length;
   $('messages').replaceChildren(...d.messages.flatMap(m=>{
-    const reply=el('li','reply'); reply.append(el('strong',null,'Студия'),document.createTextNode(m.reply));
+    const reply=el('li','reply'); reply.append(el('strong',null,m.agent?'Codex':'Студия'),document.createTextNode(m.reply));
+    if(m.file && m.job) {
+      const button=el('button','result-file','Скачать '+m.file);button.onclick=()=>bridge.downloadFile(m.job,m.file).catch(e=>notice(e.message));
+      reply.append(button);
+    }
+    if(m.link && /^https:\/\/(www\.)?figma\.com\//.test(m.link)) {
+      const a=el('a','result-file','Открыть в Figma');a.href=m.link;a.target='_blank';a.rel='noopener noreferrer';reply.append(a);
+    }
     return [el('li','user',m.text),reply];
   }));
   $('download').disabled=!d.messages.length;
-  $('brief-info').textContent=d.messages.length ? 'Можно уточнить задачу следующим сообщением или скачать бриф для '+d.model+'.' : 'Опишите задачу в поле внизу. Здесь соберутся ваши сообщения, выбранный дизайн и настройки для передачи модели.';
+  $('brief-info').textContent=isPrivate?'Эти записи остаются в памяти вкладки.':'Уточните задачу следующим сообщением. Готовые файлы доступны для скачивания в течение 8 часов.';
   $('chat-title').textContent=isPrivate?'Конфиденциальный бриф':'Бриф презентации';
   storeDraft();
 }
-function followUp(d) {
-  const n=d.messages.length;
-  if (!n) return 'Задача добавлена в бриф. Кто увидит презентацию и что аудитория должна сделать после просмотра?';
-  if (n===1 && d.effort!=='Быстро') return 'Уточнение добавлено. Какие факты, цифры и примеры важно сохранить на слайдах?';
-  if (n===2 && d.effort==='Глубоко') return 'Добавлено. Какие возражения может вызвать предложение и чем вы хотите его подкрепить?';
-  if (!d.choice) return 'Добавлено. Можно выбрать готовый шаблон слева или стиль из RM Library.';
-  return 'Уточнение добавлено в бриф.';
-}
 function download() {
-  const d=draft, item=catalog.get(d.choice);
+  const d=draft, item=d.extra?null:catalog.get(d.choice);
   const lines=['# Бриф презентации','','Модель — '+d.model,'Глубина погружения — '+d.effort,'Конфиденциальные данные — '+(isPrivate?'да':'нет'),''];
+  const template=catalog.get(d.template);
+  if(template) lines.push('## Шаблон · '+template.title,'',...sourceLinks(template).map(([name,url])=>'- ['+name+']('+url+')'),'');
+  if (d.extra) lines.push('Пресет — '+d.extra,'');
   if (item) {
     lines.push('## '+item.title,'',styleById.has(item.id)?'Кастомный стиль RM · '+item.id:'Готовый шаблон · '+item.type);
     if (item.note) lines.push(item.note,'Палитра — '+item.palette.join(', '),'Макеты обложки, ключевого визуала, таблицы и колонок — '+item.layouts.join(', '));
@@ -203,37 +225,125 @@ $('detail').addEventListener('click',e=>{
   if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom) $('detail').close();
 });
 $('apply').onclick=()=>{
-  draft.choice=inspecting.id; $('detail').close(); syncSelection(); storeDraft();
+  if(styleById.has(inspecting.id)){draft.choice=inspecting.id;draft.extra='';$('extra-preset').value=''}
+  else draft.template=inspecting.id;
+  $('detail').close();syncSelection();storeDraft();
   $('prompt').focus({preventScroll:true});
 };
-$('chosen-detail').onclick=()=>inspect(catalog.get(draft.choice));
-$('clear').onclick=()=>{draft.choice=null; syncSelection(); storeDraft(); $('prompt').focus()};
-for(const key of ['model','effort']) $(key).onchange=()=>{draft[key]=$(key).value; refreshDraft()};
+$('template-detail').onclick=()=>inspect(catalog.get(draft.template));
+$('clear-template').onclick=()=>{draft.template=null;syncSelection();storeDraft();$('prompt').focus()};
+$('chosen-detail').onclick=()=>draft.extra ? $('settings').showModal() : inspect(catalog.get(draft.choice));
+$('clear').onclick=()=>{draft.choice=null; draft.extra=''; $('extra-preset').value=''; syncSelection(); storeDraft(); $('prompt').focus()};
+for(const key of ['model','effort','format']) $(key).onchange=()=>{draft[key]=$(key).value; refreshDraft(); if(key==='format' && draft.format==='figma' && !draft.target) $('settings').showModal()};
 $('privacy').onclick=()=>{
+  if(busy)return;
   isPrivate=!isPrivate;
   if (isPrivate) {
     // Switching on protects even the text already entered before the switch.
     draft.messages.forEach(m=>{m.private=true});
-    inputWasPrivate=Boolean(draft.text);
+    inputWasPrivate=Boolean(draft.text); retry=null;
+    draft.source='';draft.target='';$('attachments').value='';filesChanged();notice('');
+    draft.messages.forEach(m=>{delete m.job;delete m.file;delete m.link;delete m.pending});
     try { sessionStorage.removeItem(storageKey) } catch { /* Storage may be disabled. */ }
   }
   refreshDraft();
 };
 $('prompt').oninput=()=>{draft.text=$('prompt').value;
   inputWasPrivate=Boolean(draft.text) && (inputWasPrivate || isPrivate);
-  $('send').disabled=!draft.text.trim(); storeDraft()};
+  $('send').disabled=busy || !draft.text.trim(); storeDraft()};
 $('prompt').onkeydown=e=>{
   if (e.key==='Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) {
     e.preventDefault(); if(!$('send').disabled) $('composer').requestSubmit();
   }
 };
-$('composer').onsubmit=e=>{
-  e.preventDefault();
-  const d=draft, message=d.text.trim();
-  if(!message) return;
-  d.messages.push({text:message,reply:followUp(d),private:isPrivate || inputWasPrivate}); d.text=''; inputWasPrivate=false;
-  inBrief=true; renderMode(); refreshDraft();
-  $('brief').scrollTop=$('brief').scrollHeight;
-};
 $('download').onclick=download;
-sidebar(false); renderTemplates(); renderMode(); refreshDraft();
+const extraPresets=['scb-dark','b2b','b2b-light','cowork-simple','halva-b2b','rm-paper','rm-ink','rm-pitch','rm-ink-scb','y360'];
+for(const name of extraPresets) $('extra-preset').add(new Option(name,'md:'+name));
+$('extra-preset').add(new Option('Школа оратора','speaker-training'));
+function filesChanged() {
+  const files=Array.from($('attachments').files);
+  $('file-count').textContent=files.length || '';
+  $('attachment-info').textContent=files.length?files.map(f=>f.name).join(' · '):'До 6 файлов, суммарно до 32 МБ.';
+}
+function notice(text){$('run-notice').textContent=text;$('run-notice').hidden=!text}
+function controls(items=[]) {
+  $('output-actions').replaceChildren(...items);$('output-actions').hidden=!items.length;
+}
+function stopButton() {
+  const b=el('button',null,'Остановить');b.type='button';
+  b.onclick=async()=>{try{await bridge.cancel(activeJob);b.disabled=true;notice('Останавливаю сборку…')}catch(e){notice(e.message)}};
+  return b;
+}
+function finishJob(m,result) {
+  m.reply=result.message||'Запрос завершён.'; m.file=result.file||'';m.link=result.figma_url||'';
+  m.pending=false; activeJob=null;busy=false;controls();notice('');refreshDraft();
+  if(inBrief) $('brief').scrollTop=$('brief').scrollHeight;
+}
+async function watch(m) {
+  clearTimeout(pollTimer);
+  activeJob=m.job;busy=true;controls([stopButton()]);
+  try {
+    const result=await bridge.status(m.job);
+    if(['done','question','error','cancelled'].includes(result.state))return finishJob(m,result);
+    notice(result.progress||'Codex работает…');
+  } catch(e) {
+    if([401,404,410].includes(e.status))return finishJob(m,{message:e.message});
+    notice(e.message+' Повторяю подключение.');
+  }
+  pollTimer=setTimeout(()=>watch(m),2200);
+}
+$('connect').onclick=async()=>{
+  if(bridge.connected()){
+    try{await bridge.check();notice('Codex подключён к этой вкладке.')}catch(e){notice(e.message);refreshDraft()}
+    return;
+  }
+  try{notice('Подтвердите подключение в открывшемся окне.');await bridge.connect();notice('Codex подключён.');refreshDraft()}catch(e){notice(e.message)}
+};
+$('options').onclick=()=>$('settings').showModal();
+$('attachments').onchange=filesChanged;
+$('save-settings').onclick=()=>{
+  const inputs=[$('source-figma'),$('target-figma')];
+  for(const i of inputs){
+    if(i.value && !/^https:\/\/(www\.)?figma\.com\/(design|file|slides)\/[A-Za-z0-9]+(?:[/?#]|$)/.test(i.value.trim())){
+      i.setCustomValidity('Введите ссылку на файл Figma.');i.reportValidity();i.setCustomValidity('');return;
+    }
+  }
+  draft.source=inputs[0].value.trim();draft.target=inputs[1].value.trim();draft.extra=$('extra-preset').value;
+  if(draft.extra)draft.choice=null;
+  $('settings').close();refreshDraft();
+};
+$('composer').onsubmit=async e=>{
+  e.preventDefault(); if(busy) return;
+  const message=draft.text.trim();if(!message)return;
+  if(isPrivate||inputWasPrivate){
+    draft.messages.push({text:message,reply:'Запись сохранена только в памяти вкладки.',private:true});draft.text='';
+    inputWasPrivate=false;inBrief=true;renderMode();refreshDraft();return;
+  }
+  if(draft.format==='figma'&&!draft.target){$('settings').showModal();$('target-figma').focus();return}
+  const files=Array.from($('attachments').files);
+  if(files.length>6||files.reduce((sum,f)=>sum+f.size,0)>32*1024**2){notice('Можно приложить до 6 файлов общим объёмом до 32 МБ.');return}
+  busy=true;refreshDraft();
+  const fingerprint=JSON.stringify([message,draft.format,draft.model,draft.effort,draft.template,draft.choice,draft.extra,draft.target,draft.source,draft.messages.length,files.map(f=>[f.name,f.lastModified,f.size])]);
+  if(retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
+  try{
+    if(!bridge.connected()){notice('Подтвердите подключение в окне Codex.');await bridge.connect()}
+    refreshDraft();notice('Передаю запрос в Codex…');
+    const eligible=draft.messages.filter(m=>!m.private);
+    const history=eligible.flatMap(m=>m.agent&&m.reply?[{role:'user',text:m.text},{role:'assistant',text:m.reply}]:[{role:'user',text:m.text}]);
+    history.push({role:'user',text:message});
+    const previous=eligible.filter(m=>m.file&&m.job).at(-1)?.job;
+    const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
+      effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
+      source:draft.source,target:draft.target,history,previous,files:await Promise.all(files.map(bridge.encodeFile))});
+    const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true};
+    draft.messages.push(m);if(draft.text.trim()===message)draft.text='';
+    retry=null;$('attachments').value='';filesChanged();
+    inBrief=true;renderMode();refreshDraft();await watch(m);
+  }catch(err){
+    busy=false;refreshDraft();notice(err.message);
+    if(err.status===410){for(const m of draft.messages){delete m.job;delete m.file}storeDraft()}
+  }
+};
+sidebar(false);renderTemplates();renderMode();refreshDraft();
+const pending=draft.messages.find(m=>m.pending&&m.job);
+if(pending){inBrief=true;renderMode();watch(pending);refreshDraft()}
