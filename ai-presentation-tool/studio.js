@@ -1,7 +1,7 @@
 import { covers } from '../ai-stream-ppt/covers.js';
 import { styles, sections, skills } from './catalog.js';
 import { mountWall } from './wall.js';
-import * as bridge from './bridge.js?v=studio3';
+import * as bridge from './bridge.js?v=studio4';
 
 const $ = id => document.getElementById(id);
 const styleById = new Map(styles.map(item => [item.id,item]));
@@ -289,6 +289,11 @@ async function watch(m) {
     notice(result.progress||'Codex работает…');
   } catch(e) {
     if([401,404,410].includes(e.status))return finishJob(m,{message:e.message});
+    if(!bridge.connected()){
+      const reconnect=el('button',null,'Подключить Codex');reconnect.type='button';
+      reconnect.onclick=async()=>{try{await bridge.connect();await watch(m)}catch(err){notice(err.message)}};
+      controls([reconnect]);notice(e.message);return;
+    }
     notice(e.message+' Повторяю подключение.');
   }
   pollTimer=setTimeout(()=>watch(m),2200);

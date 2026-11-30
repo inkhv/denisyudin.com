@@ -1,8 +1,14 @@
 const local = 'http://127.0.0.1:18790';
 const sessionKey = 'ai-stream.codex.connection.v1';
 function readToken(){ try{return sessionStorage.getItem(sessionKey)||''} catch{return ''} }
+const channelKey=sessionKey+'.channel', tabKey=sessionKey+'.tab';
+let tabId=crypto.randomUUID(), requiresRelay=false;
+try{
+  tabId=sessionStorage.getItem(tabKey)||tabId;sessionStorage.setItem(tabKey,tabId);
+  requiresRelay=sessionStorage.getItem(channelKey)==='relay' && location.origin!==local;
+}catch{}
 let token=readToken(), pairing;
-export const connected=()=>Boolean(token);
+export const connected=()=>Boolean(token && (!requiresRelay || (relay && !relayWindow.closed)));
 function setToken(next) {
   token=next;
   try { if(next) sessionStorage.setItem(sessionKey,next); else sessionStorage.removeItem(sessionKey) } catch {}
@@ -13,7 +19,8 @@ function acceptRelay(event,popup,nonce) {
   const data=event.data;
   if(event.origin!==local || event.source!==popup || data?.type!=='ai-stream-approved' ||
      data.nonce!==nonce || !event.ports[0] || !/^[A-Za-z0-9_-]{40,64}$/.test(data.token||'')) return false;
-  relay=event.ports[0];relayWindow=popup;
+  relay=event.ports[0];relayWindow=popup;requiresRelay=location.origin!==local;
+  try{sessionStorage.setItem(channelKey,'relay')}catch{}
   relay.onmessage=({data})=>pending.get(data.id)?.(new Response(data.bytes,{status:data.status}));
   setToken(data.token);
   return true;
@@ -27,10 +34,10 @@ function relayRequest(path,options) {
   });
 }
 export function connect() {
-  if(token) return Promise.resolve();
+  if(connected()) return Promise.resolve();
   if(pairing) return pairing;
   const nonce=crypto.randomUUID();
-  const url=local+'/connect?'+new URLSearchParams({origin:location.origin,nonce});
+  const url=local+'/connect?'+new URLSearchParams({origin:location.origin,nonce})+'#'+tabId;
   const popup=window.open(url,'_blank','popup,width=490,height=390');
   if(!popup) return Promise.reject(Error('Разрешите всплывающее окно для подключения Codex.'));
   let approved,finished=false;
@@ -44,7 +51,7 @@ export function connect() {
         const response=await request('/pair/claim',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({nonce})});
         const data=await response.json();
         if(/^[A-Za-z0-9_-]{40,64}$/.test(data.token||'')){
-          if(!finished){setToken(data.token);popup.close()}
+          if(!finished){setToken(data.token);requiresRelay=false;try{sessionStorage.removeItem(channelKey)}catch{}popup.close()}
           return;
         }
       } catch { /* The confirmed local window also offers a same-origin studio. */ }
@@ -62,7 +69,10 @@ async function request(path,options={}) {
     if(relay && !relayWindow.closed && path!=='/pair/claim')r=await relayRequest(path,rest);
     else r=await fetch(local+path,{...rest,mode:'cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(45000),
       headers:{...headers,Authorization:'Bearer '+token}});
-  } catch {throw Error('Нет связи со службой Codex на этом компьютере. Проверьте доступ браузера к локальной сети.')}
+  } catch {
+    if(path!=='/pair/claim'){relay=null;requiresRelay=true}
+    throw Error('Связь с Codex прервалась. Подключите окно Codex заново.');
+  }
   if(!r.ok) {
     if(r.status===401)setToken('');
     let body={};try{body=await r.json()}catch{}
