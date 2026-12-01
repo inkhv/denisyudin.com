@@ -209,25 +209,34 @@ const formatActions = {
   pptx:'Собрать PowerPoint', html:'Собрать HTML', figma:'Собрать в Figma', chat:'Спросить Codex'
 };
 const exampleTask = 'Собери пять слайдов по «Сказке о рыбаке и рыбке» для третьего класса. Покажи, как менялись просьбы старухи. Заверши вопросом для обсуждения.';
-function canSummarizeFiles() {
-  return !isPrivate && !inputWasPrivate && draft.format === 'chat' && pendingFiles.length > 0;
+function attachmentTask() {
+  if (isPrivate || inputWasPrivate || !pendingFiles.length) return '';
+  if (draft.format === 'chat') return 'Кратко опиши содержимое приложенных файлов.';
+  if (pendingFiles.some(file => /\.(pdf|md|txt)$/i.test(file.name))) {
+    return 'Сверстай презентацию по приложенным материалам. Выдели основные мысли, сохрани факты и цифры. Используй заголовки и разделы исходников для структуры слайдов. Подбери число слайдов по содержанию.';
+  }
+  return '';
 }
 function updateComposer() {
   const local = isPrivate || inputWasPrivate;
+  const fileTask = attachmentTask();
   const followUp = draft.messages.some(m => !m.private && m.kind!=='image' && (m.context || m.file));
   $('prompt-label').textContent = local ? 'Личная заметка' : followUp ? 'Что изменить или уточнить?' :
     draft.format === 'chat' ? 'Что обсудить с Codex?' : 'Какую презентацию собрать?';
   $('prompt').placeholder = local ? 'Запись останется в этой вкладке.' : followUp ? 'Например, сократи заголовок второго слайда.' :
-    draft.format === 'chat' ? 'Например, предложи план выступления для команды.' : 'Укажите тему, для кого слайды и сколько их нужно.';
+    draft.format === 'chat' ? 'Например, предложи план выступления для команды.' : 'Опишите задачу или прикрепите PDF, MD или TXT для вёрстки слайдов.';
   $('send-label').textContent = local ? 'Добавить заметку' : busy ? (activeJob ? 'Codex работает…' : 'Отправляем…') : formatActions[draft.format];
-  if (canSummarizeFiles() && !draft.text.trim() && !busy) {
+  if (fileTask && draft.format !== 'chat') {
+    $('prompt-label').textContent = 'Презентация по документу';
+    $('prompt').placeholder = 'Можно сразу начать сборку. При желании укажите аудиторию, число слайдов или что выделить.';
+  } else if (fileTask && !draft.text.trim() && !busy) {
     $('prompt').placeholder = 'Задайте вопрос или отправьте файлы, чтобы получить краткое описание.';
     $('send-label').textContent = 'Описать файлы';
   }
-  $('send').disabled = busy || (!draft.text.trim() && !canSummarizeFiles());
+  $('send').disabled = busy || (!draft.text.trim() && !fileTask);
   $('attach-files').disabled = busy || local;
   $('attachments').disabled = busy || local;
-  $('example').hidden = local || busy || draft.messages.length > 0 || Boolean(draft.text);
+  $('example').hidden = local || busy || Boolean(fileTask) || draft.messages.length > 0 || Boolean(draft.text);
 }
 function refreshDraft() {
   const d=draft;
@@ -544,7 +553,9 @@ $('save-settings').onclick=()=>{
 };
 $('composer').onsubmit=async e=>{
   e.preventDefault(); if(busy) return;
-  const message=draft.text.trim() || (canSummarizeFiles() ? 'Кратко опиши содержимое приложенных файлов.' : '');if(!message)return;
+  const typed = draft.text.trim();
+  const message = typed || attachmentTask();
+  if (!message) return;
   if(isPrivate||inputWasPrivate){
     draft.messages.push({text:message,reply:'Запись сохранена только в памяти вкладки.',private:true});draft.text='';
     inputWasPrivate=false;inBrief=true;renderMode();refreshDraft();$('brief').scrollTop=$('brief').scrollHeight;return;
@@ -559,7 +570,9 @@ $('composer').onsubmit=async e=>{
   try{
     if(!bridge.connected()){notice('Подтвердите подключение в окне Codex.');await bridge.connect()}
     refreshDraft();notice('Передаю запрос в Codex…');
-    const eligible=draft.messages.filter(m=>!m.private && m.kind!=='image');
+    // A standalone document starts a fresh deck. Written follow-ups keep the previous materials.
+    const newDeckFromFiles = !typed && draft.format !== 'chat';
+    const eligible = newDeckFromFiles ? [] : draft.messages.filter(m=>!m.private && m.kind!=='image');
     const history=eligible.flatMap(m=>m.agent&&m.reply?[{role:'user',text:m.text},{role:'assistant',text:m.reply}]:[{role:'user',text:m.text}]);
     history.push({role:'user',text:message});
     const previous=eligible.filter(m=>(m.context||m.file)&&m.job).at(-1)?.job;
