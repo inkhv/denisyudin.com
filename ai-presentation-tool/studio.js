@@ -276,7 +276,18 @@ function refreshDraft() {
   $('brief-count').hidden=!d.messages.length;
   const lastImage=d.messages.findLast(m=>m.kind==='image' && m.file && !m.private);
   $('messages').replaceChildren(...d.messages.flatMap(m=>{
-    const reply=el('li','reply'); reply.append(el('strong',null,m.kind==='image'?'Krea · '+m.imageModel:m.agent?'Codex':'Студия'),document.createTextNode(m.reply));
+    const reply=el('li','reply'), replyText=document.createTextNode(m.reply);
+    reply.append(el('strong',null,m.kind==='image'?'Krea · '+m.imageModel:m.agent?'Codex':'Студия'),replyText);
+    if(m.masked && !m.file && /^<!-- presento-masked:v1 [0-9a-f]{24} -->/.test(m.reply)){
+      const copy=el('button','result-file','Скопировать макет для Figma');
+      copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(m.reply);notice('Макет скопирован. Вставьте его в плагин в разделе «Вернуть данные».')}
+        catch{const range=document.createRange();range.selectNodeContents(replyText);
+          const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);
+          notice('Текст макета выделен. Скопируйте его сочетанием клавиш.')}
+      };
+      reply.append(copy);
+    }
     if(m.kind==='image' && m.file && m.job && !m.private) renderImage(m,reply,lastImage);
     else if(m.file && m.job) {
       const button=el('button','result-file','Скачать '+m.file);button.onclick=()=>bridge.downloadFile(m.job,m.file).catch(e=>notice(e.message));
