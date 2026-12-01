@@ -9,8 +9,8 @@
   <title>Студия презентаций · Presento</title>
   <link rel="icon" href="./mark.svg?v=presento" type="image/svg+xml">
   <link rel="stylesheet" href="../ai-stream-ppt/fonts.css">
-  <link rel="stylesheet" href="./studio.css?v=presento">
-  <script type="module" src="./studio.js?v=studio6"></script>
+  <link rel="stylesheet" href="./studio.css?v=connections1">
+  <script type="module" src="./studio.js?v=connections1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -43,11 +43,15 @@
       <header class="top">
         <div class="heading"><button id="show-templates" class="icon mobile" aria-label="Открыть шаблоны" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-panel"/></svg></button><h1 id="page-title"><span>Студия презентаций</span><img class="mobile" src="./presento.svg" alt="Presento — студия презентаций" width="112" height="21"></h1></div>
         <div class="top-actions">
-          <button id="connect" class="connection" title="Подключить личный Codex"><i></i><span>Подключить Codex</span></button>
           <nav class="workspace-nav" aria-label="Разделы студии">
             <button id="library-mode" aria-controls="library" aria-pressed="true">Оформление</button>
             <button id="brief-mode" aria-controls="brief" aria-pressed="false">Чат и файлы<span id="brief-count" hidden></span></button>
           </nav>
+          <div class="connections" role="group" aria-label="Подключения">
+            <button id="connect" class="connection" title="Подключить личный Codex"><i></i><span>Подключить Codex</span></button>
+            <button type="button" class="connection" data-upcoming="Claude" aria-haspopup="dialog" aria-controls="provider-info" title="Подключение Claude появится позже">Подключить Claude</button>
+            <button type="button" class="connection" data-upcoming="Kimi" aria-haspopup="dialog" aria-controls="provider-info" title="Подключение Kimi появится позже">Подключить Kimi</button>
+          </div>
         </div>
       </header>
       <section id="library" aria-label="Библиотека стилей Readymag">
@@ -80,6 +84,12 @@
   <dialog id="detail" aria-labelledby="detail-title">
     <div id="detail-art"></div><button class="icon dialog-close" autofocus aria-label="Закрыть"><svg><use href="#i-close"/></svg></button>
     <div class="detail-body"><p id="detail-type"></p><h2 id="detail-title"></h2><p id="detail-note"></p><div id="refs"></div><button class="apply" id="apply"></button></div>
+  </dialog>
+  <dialog id="provider-info" aria-labelledby="provider-title" aria-describedby="provider-description">
+    <form method="dialog" class="detail-body">
+      <div class="brief-heading"><h2 id="provider-title"></h2><button class="icon" aria-label="Закрыть" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg></button></div>
+      <p id="provider-description">Подключение через личную подписку на Mac появится позже.</p>
+    </form>
   </dialog>
   <dialog id="settings" aria-labelledby="settings-title"><div class="detail-body">
     <h2 id="settings-title">Параметры сборки</h2>

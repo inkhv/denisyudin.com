@@ -381,6 +381,12 @@ async function watch(m) {
   }
   pollTimer=setTimeout(()=>watch(m),2200);
 }
+for (const button of document.querySelectorAll('[data-upcoming]')) {
+  button.onclick = () => {
+    $('provider-title').textContent = button.dataset.upcoming;
+    $('provider-info').showModal();
+  };
+}
 $('connect').onclick=async()=>{
   if(bridge.connected()){
     try{await bridge.check();notice('Codex подключён к этой вкладке.')}catch(e){notice(e.message);refreshDraft()}
