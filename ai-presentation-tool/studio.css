@@ -236,3 +236,16 @@ li.reply { white-space:pre-wrap }
 #messages .file-list { margin: 7px 0 0 }
 #messages .file-chip { max-width: 100% }
 #file-error { padding: 0 5px 8px; color: #ffc1a8; font-size: 12px }
+
+#brief-settings { width: min(460px, 94vw) }
+#brief-settings label { display: grid; grid-template-columns: minmax(0,1fr); gap: 5px; margin: 14px 0; font-size: 13px }
+#brief-settings output { color: var(--muted) }
+#brief-settings select { width: 100%; min-width: 0; padding: 8px; background: #232221; border: 1px solid #494644; border-radius: 7px }
+#brief-settings input { accent-color: var(--accent) }
+.brief-sample { display: grid; align-content: center; gap: 3px; border-radius: 8px; min-height: 135px; padding: 18px; background: #edeae2; color: #242323 }
+.brief-sample strong { font-size: 12px }
+.brief-sample b { line-height: 1.15; font-size: 26px }
+.brief-sample[data-accent="1"] b { color: #ac391c }
+.brief-sample[data-accent="2"] { background: #ff805b; color: #251613 }
+.brief-sample[data-accent="2"] b { font-size: 32px }
+.brief-sample[data-density="0"] span,.brief-sample:not([data-density="2"]) small { display:none }

@@ -9,8 +9,8 @@
   <title>Студия презентаций · Presento</title>
   <link rel="icon" href="./mark.svg?v=presento" type="image/svg+xml">
   <link rel="stylesheet" href="../ai-stream-ppt/fonts.css">
-  <link rel="stylesheet" href="./studio.css?v=attachments1">
-  <script type="module" src="./studio.js?v=file-stream1"></script>
+  <link rel="stylesheet" href="./studio.css?v=brief-types1">
+  <script type="module" src="./studio.js?v=brief-types1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -78,6 +78,7 @@
           <label class="select"><svg><use href="#i-model"/></svg><span aria-hidden="true" id="model-name">GPT-6.2 Sol</span><select id="model" aria-label="Модель для сборки"><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.2-astra">GPT-6.2 Astra</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><svg><use href="#i-level"/></svg><span aria-hidden="true" id="effort-name">Средняя глубина</span><span aria-hidden="true" id="effort-short">Средне</span><select id="effort" aria-label="Глубина погружения"><option value="Быстро">Быстро</option><option selected value="Средняя глубина">Средняя глубина</option><option value="Глубоко">Глубоко</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><span aria-hidden="true" id="format-name">PowerPoint</span><select id="format" aria-label="Результат сборки"><option value="pptx">PowerPoint</option><option value="html">HTML</option><option value="figma">Figma</option><option value="chat">Чат</option></select><svg class="chev"><use href="#i-down"/></svg></label>
+          <button type="button" class="settings-button" id="edit-brief" aria-haspopup="dialog">Бриф и тип</button>
           <button type="button" class="settings-button" id="options" title="Источники Figma и пресеты" aria-label="Источники Figma и пресеты"><span>＋</span></button>
           <button type="button" class="settings-button" id="open-image" aria-haspopup="dialog">Иллюстрация</button>
           <button id="privacy" type="button" role="switch" aria-checked="false" aria-label="Конфиденциальные данные" title="Конфиденциальный бриф хранится только в памяти"><svg class="lock"><use href="#i-lock"/></svg><span>Конфиденциально</span><i class="switch"></i></button>
@@ -96,6 +97,15 @@
       <p id="provider-description">Подключение через личную подписку на Mac появится позже.</p>
     </form>
   </dialog>
+  <dialog id="brief-settings" aria-labelledby="brief-settings-title"><form class="detail-body">
+    <div class="brief-heading"><h2 id="brief-settings-title">Бриф презентации</h2><button type="button" class="icon" data-close aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div>
+    <label>Тип презентации<select name="kind"></select></label>
+    <div class="brief-sample" aria-label="Пример слайда"><strong>Итоги пилота</strong><b>24 команды</b><span>попробовали сервис за месяц</span><small>18 продолжили работу · 6 завершили тест</small></div>
+    <label>Плотность материала <output id="density-label"></output><input name="space" type="range" min="0" max="2" step="1"></label>
+    <label>Визуальная подача <output id="tone-label"></output><input name="tone" type="range" min="0" max="2" step="1"></label>
+    <label>Если материал не помещается<select name="excess"></select></label>
+    <button class="apply" type="submit">Применить к заданию</button> <button type="button" class="small-action" data-reset>Сбросить бриф</button>
+  </form></dialog>
   <dialog id="settings" aria-labelledby="settings-title"><div class="detail-body">
     <h2 id="settings-title">Параметры сборки</h2>
     <label>Дополнительные пресеты<select id="extra-preset"><option value="">Выбор из библиотеки</option></select></label>

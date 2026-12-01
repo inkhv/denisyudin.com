@@ -1,3 +1,4 @@
+import { editBrief, describeBrief } from './briefing.js';
 import { covers } from '../ai-stream-ppt/covers.js';
 import { styles, sections, skills } from './catalog.js';
 import { mountWall } from './wall.js';
@@ -11,13 +12,14 @@ const galleryOrder = [7,6,2,5,11,3,13,4,10,14,9,1,8,12].map(i => styleById.get('
 const models = Array.from($('model').options,o=>o.value);
 const efforts = Array.from($('effort').options,o=>o.value);
 const storageKey = 'ai-stream-presentation.brief.v1';
-const newDraft = () => ({ template:null, choice:null, model:models[0], effort:efforts[1], text:'', messages:[], format:'pptx', source:'', target:'', extra:'' });
+const newDraft = () => ({ briefing:null, template:null, choice:null, model:models[0], effort:efforts[1], text:'', messages:[], format:'pptx', source:'', target:'', extra:'' });
 let storageOK = true;
 function restore() {
   const clean = newDraft();
   try {
     const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
     if (!data || typeof data !== 'object') return clean;
+    if (describeBrief(data.briefing)) clean.briefing=data.briefing;
     if (styleById.has(data.choice)) clean.choice = data.choice;
     const template=data.template || data.choice;
     if (templates.some(t=>t.id===template)) clean.template=template;
@@ -211,6 +213,9 @@ const formatActions = {
 const exampleTask = 'Собери пять слайдов по «Сказке о рыбаке и рыбке» для третьего класса. Покажи, как менялись просьбы старухи. Заверши вопросом для обсуждения.';
 function attachmentTask() {
   if (isPrivate || inputWasPrivate || !pendingFiles.length) return '';
+  if (pendingFiles.some(f=>/^presento-masked-[a-f0-9]{24}\.md$/i.test(f.name))) {
+    return 'Сверстай обезличенный материал по слайдам, сохрани метки для последующего возврата значений.';
+  }
   if (draft.format === 'chat') return 'Кратко опиши содержимое приложенных файлов.';
   if (pendingFiles.some(file => /\.(pdf|md|txt)$/i.test(file.name))) {
     return 'Сверстай презентацию по приложенным материалам. Выдели основные мысли, сохрани факты и цифры. Используй заголовки и разделы исходников для структуры слайдов. Подбери число слайдов по содержанию.';
@@ -231,7 +236,9 @@ function updateComposer() {
     $('prompt').placeholder = 'Можно сразу начать сборку. При желании укажите аудиторию, число слайдов или что выделить.';
   } else if (fileTask && !draft.text.trim() && !busy) {
     $('prompt').placeholder = 'Задайте вопрос или отправьте файлы, чтобы получить краткое описание.';
-    $('send-label').textContent = 'Описать файлы';
+    const masked=pendingFiles.some(f=>/^presento-masked-[a-f0-9]{24}\.md$/i.test(f.name));
+    $('send-label').textContent = masked ? 'Сверстать в чате' : 'Описать файлы';
+    if(masked)$('prompt').placeholder='Первый макет собирается только из проверенного Markdown. Можно выбрать «Бриф и тип».';
   }
   $('send').disabled = busy || (!draft.text.trim() && !fileTask);
   $('attach-files').disabled = busy || local;
@@ -248,6 +255,8 @@ function refreshDraft() {
   $('connect').disabled=isPrivate || busy;
   $('connect').setAttribute('aria-label',bridge.connected()?'Проверить подключение Codex':'Подключить личный Codex');
   for(const key of ['model','effort','format','options']) $(key).disabled=busy || isPrivate;
+  $('edit-brief').disabled=busy || isPrivate;
+  $('edit-brief').textContent=d.briefing ? 'Бриф · '+describeBrief(d.briefing).split('.')[0] : 'Бриф и тип';
   $('privacy').disabled=busy;
   $('open-image').disabled=busy || isPrivate;
   $('image-attachments').replaceChildren(...selectedImages().map(m=>{
@@ -296,6 +305,7 @@ function refreshDraft() {
 function download() {
   const d=draft, item=d.extra?null:catalog.get(d.choice);
   const lines=['# Бриф презентации','','Модель — '+d.model,'Глубина погружения — '+d.effort,'Конфиденциальные данные — '+(isPrivate?'да':'нет'),''];
+  if (d.briefing) lines.push(describeBrief(d.briefing),'');
   const template=catalog.get(d.template);
   if(template) lines.push('## Шаблон · '+template.title,'',...sourceLinks(template).map(([name,url])=>'- ['+name+']('+url+')'),'');
   if (d.extra) lines.push('Пресет — '+d.extra,'');
@@ -349,7 +359,7 @@ $('privacy').onclick=()=>{
     // Switching on protects even the text already entered before the switch.
     draft.messages.forEach(m=>{m.private=true});
     inputWasPrivate=Boolean(draft.text); retry=null;
-    draft.source='';draft.target='';pendingFiles=[];fileError('');notice('');
+    draft.source='';draft.target='';draft.briefing=null;pendingFiles=[];fileError('');notice('');
     draft.messages.forEach(m=>{delete m.job;delete m.file;delete m.link;delete m.pending});
     try { sessionStorage.removeItem(storageKey) } catch { /* Storage may be disabled. */ }
   }
@@ -517,6 +527,7 @@ $('image-form').onsubmit=async e=>{
     $('image-dialog').oncancel=null;
   }
 };
+$('edit-brief').onclick=()=>editBrief(draft.briefing, b=>{draft.briefing=b;refreshDraft()});
 $('options').onclick=()=>$('settings').showModal();
 $('attach-files').onclick = () => $('attachments').click();
 $('attachments').onchange = e => {
@@ -560,26 +571,46 @@ $('composer').onsubmit=async e=>{
     draft.messages.push({text:message,reply:'Запись сохранена только в памяти вкладки.',private:true});draft.text='';
     inputWasPrivate=false;inBrief=true;renderMode();refreshDraft();$('brief').scrollTop=$('brief').scrollHeight;return;
   }
-  if(draft.format==='figma'&&!draft.target){$('settings').showModal();$('target-figma').focus();return}
   const files=[...pendingFiles];
   const images=selectedImages().map(m=>m.job);
+  const newMaskedFile=files.some(f=>/^presento-masked-[a-f0-9]+[.]md$/i.test(f.name));
+  const recent=draft.messages.filter(m=>!m.private && m.kind!=='image');
+  const maskedFollowUp=!files.length && recent.at(-1)?.masked;
+  const masked=newMaskedFile || maskedFollowUp;
+  if(newMaskedFile && typed) {notice('Для первого запуска по обезличенному файлу очистите поле сообщения. Тип и подачу можно задать в «Бриф и тип».');return}
+  if(masked && (files.length>1 || images.length || draft.format==='figma')) {
+    notice('Отправьте обезличенный Markdown отдельно. Выберите Чат, PowerPoint или HTML. Готовый текст можно перенести в Figma через плагин.');return;
+  }
+  if(draft.format==='figma'&&!draft.target){$('settings').showModal();$('target-figma').focus();return}
   fileError('');
   busy=true;refreshDraft();
-  const fingerprint=JSON.stringify([message,draft.format,draft.model,draft.effort,draft.template,draft.choice,draft.extra,draft.target,draft.source,draft.messages.length,images,files.map(f=>[f.name,f.lastModified,f.size])]);
+  const fingerprint=JSON.stringify([message,draft.format,draft.model,draft.effort,draft.template,draft.choice,draft.extra,draft.target,draft.source,draft.messages.length,draft.briefing,images,files.map(f=>[f.name,f.lastModified,f.size])]);
   if(retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
   try{
+    for(const file of files) {
+      const prefix=await file.slice(0,256).text();
+      if(/^\s*\{\s*"format"\s*:\s*"(?:presento-local-key-v1|anon-key(?:-enc)?)"/.test(prefix))
+        throw Error('Это локальный ключ восстановления. Уберите его и приложите Markdown для модели.');
+      if(prefix.startsWith('<!-- presento-masked:') &&
+         !/^presento-masked-[a-f0-9]{24}[.]md$/i.test(file.name))
+        throw Error('Сохраните исходное имя обезличенного Markdown из плагина и приложите его заново.');
+    }
     if(!bridge.connected()){notice('Подтвердите подключение в окне Codex.');await bridge.connect()}
+    if(masked && !(await bridge.check()).masked_layout)
+      throw Error('Для вёрстки с обратимыми метками обновите локальную службу Presento на Mac. Файл остался в поле.');
     refreshDraft();notice(files.length ? 'Передаю файлы на Mac…' : 'Передаю запрос в Codex…');
     // A standalone document starts a fresh deck. Written follow-ups keep the previous materials.
-    const newDeckFromFiles = !typed && draft.format !== 'chat';
-    const eligible = newDeckFromFiles ? [] : draft.messages.filter(m=>!m.private && m.kind!=='image');
+    const newDeckFromFiles = newMaskedFile || (files.length && recent.at(-1)?.masked) || (!typed && draft.format !== 'chat');
+    const eligible = newDeckFromFiles ? [] : maskedFollowUp ? recent.slice(recent.findLastIndex(m=>m.maskedStart)) : recent;
     const history=eligible.flatMap(m=>m.agent&&m.reply?[{role:'user',text:m.text},{role:'assistant',text:m.reply}]:[{role:'user',text:m.text}]);
-    history.push({role:'user',text:message});
+    const guidance=describeBrief(draft.briefing);
+    const maskRules=masked ? 'Вложение обезличено. Сохрани каждую метку ⟦P…⟧ целиком, включая её маску и ID. Используй все метки. Распределяй их по текстовым блокам, которые можно редактировать. Для чата верни свёрстанный текст с заголовками Markdown.' : '';
+    history.push({role:'user',text:[message,guidance,maskRules].filter(Boolean).join('\n\n')});
     const previous=eligible.filter(m=>(m.context||m.file)&&m.job).at(-1)?.job;
     const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
       effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
-      source:draft.source,target:draft.target,history,previous,images},files);
-    const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true,attachments:files.map(({name,size})=>({name,size}))};
+      source:masked?'':draft.source,target:masked?'':draft.target,masked_source:!!masked,history,previous,images},files);
+    const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true,masked:!!masked,maskedStart:newMaskedFile,attachments:files.map(({name,size})=>({name,size}))};
     draft.messages.push(m);if(draft.text.trim()===message)draft.text='';
     selectedImages().forEach(m=>{m.attached=false});
     retry=null;pendingFiles=[];
