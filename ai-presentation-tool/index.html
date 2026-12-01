@@ -10,7 +10,7 @@
   <link rel="icon" href="./mark.svg?v=presento" type="image/svg+xml">
   <link rel="stylesheet" href="../ai-stream-ppt/fonts.css">
   <link rel="stylesheet" href="./studio.css?v=attachments1">
-  <script type="module" src="./studio.js?v=document1"></script>
+  <script type="module" src="./studio.js?v=file-stream1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -74,7 +74,7 @@
         <textarea id="prompt" rows="2" placeholder="Опишите задачу или прикрепите PDF, MD или TXT для вёрстки слайдов." maxlength="16000"></textarea>
         <div class="composer-controls">
           <input id="attachments" type="file" multiple accept=".md,.txt,.docx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.csv" hidden>
-          <button type="button" class="settings-button" id="attach-files" title="Выберите файлы или перетащите их в поле сообщения. До 6 файлов, всего до 32 МБ."><svg aria-hidden="true"><use href="#i-clip"/></svg>Прикрепить файл</button>
+          <button type="button" class="settings-button" id="attach-files" title="Выберите файлы или перетащите их в поле сообщения. До 6 файлов за раз."><svg aria-hidden="true"><use href="#i-clip"/></svg>Прикрепить файл</button>
           <label class="select"><svg><use href="#i-model"/></svg><span aria-hidden="true" id="model-name">GPT-6.2 Sol</span><select id="model" aria-label="Модель для сборки"><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.2-astra">GPT-6.2 Astra</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><svg><use href="#i-level"/></svg><span aria-hidden="true" id="effort-name">Средняя глубина</span><span aria-hidden="true" id="effort-short">Средне</span><select id="effort" aria-label="Глубина погружения"><option value="Быстро">Быстро</option><option selected value="Средняя глубина">Средняя глубина</option><option value="Глубоко">Глубоко</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><span aria-hidden="true" id="format-name">PowerPoint</span><select id="format" aria-label="Результат сборки"><option value="pptx">PowerPoint</option><option value="html">HTML</option><option value="figma">Figma</option><option value="chat">Чат</option></select><svg class="chev"><use href="#i-down"/></svg></label>

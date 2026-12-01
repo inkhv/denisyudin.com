@@ -28,9 +28,15 @@ function acceptRelay(event,popup,nonce) {
 function relayRequest(path,options) {
   return new Promise((resolve,reject)=>{
     const id=crypto.randomUUID();
-    const timeout=setTimeout(()=>{pending.delete(id);reject(Error('Окно Codex не отвечает. Откройте подключение заново.'))},45000);
-    pending.set(id,response=>{clearTimeout(timeout);pending.delete(id);resolve(response)});
-    relay.postMessage({id,path,method:options.method||'GET',body:options.body});
+    const upload=options.body instanceof Blob;
+    const started=Date.now();
+    const timer=setInterval(()=>{
+      if(!relayWindow.closed && (upload || Date.now()-started < 45000)) return;
+      clearInterval(timer);pending.delete(id);reject(Error('Окно Codex не отвечает. Откройте подключение заново.'));
+    },1000);
+    pending.set(id,response=>{clearInterval(timer);pending.delete(id);resolve(response)});
+    try { relay.postMessage({id,path,method:options.method||'GET',body:options.body}) }
+    catch(error) { clearInterval(timer);pending.delete(id);reject(error) }
   });
 }
 export function connect() {
@@ -67,7 +73,7 @@ async function request(path,options={}) {
   let r;
   try {
     if(relay && !relayWindow.closed && path!=='/pair/claim')r=await relayRequest(path,rest);
-    else r=await fetch(local+path,{...rest,mode:'cors',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(45000),
+    else r=await fetch(local+path,{...rest,mode:'cors',credentials:'omit',cache:'no-store',signal:rest.body instanceof Blob ? undefined : AbortSignal.timeout(45000),
       headers:{...headers,Authorization:'Bearer '+token}});
   } catch {
     if(path!=='/pair/claim'){relay=null;requiresRelay=true}
@@ -81,7 +87,20 @@ async function request(path,options={}) {
   return r;
 }
 export async function check(){return (await request('/session')).json()}
-export async function submit(spec) {
+export async function submit(spec, files=[]) {
+  if(files.length) {
+    if((await check()).file_stream) {
+      // One UTF-8 JSON line describes the raw files which follow in selection order.
+      const manifest={...spec,files:files.map(({name,size})=>({name,size}))};
+      const body=new Blob([JSON.stringify(manifest)+'\n',...files],{type:'application/octet-stream'});
+      return (await request('/jobs',{method:'POST',headers:{'Content-Type':body.type},body})).json();
+    }
+    // Installed versions before file streaming accept only small base64 JSON requests.
+    if(files.reduce((sum,file)=>sum+file.size,0)>32*1024**2) {
+      throw Error('Для больших файлов обновите локальную службу Presento на Mac. Вложения остались в поле.');
+    }
+    spec={...spec,files:await Promise.all(files.map(encodeFile))};
+  }
   return (await request('/jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(spec)})).json();
 }
 export async function status(id){return (await request('/jobs/'+id)).json()}
@@ -92,7 +111,7 @@ export async function downloadFile(id,name){
   const href=URL.createObjectURL(blob);const a=document.createElement('a');a.href=href;a.download=name;
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
 }
-export function encodeFile(file){
+function encodeFile(file){
   return new Promise((resolve,reject)=>{
     const reader=new FileReader();reader.onerror=()=>reject(Error('Не удалось прочитать '+file.name));
     reader.onload=()=>resolve({name:file.name,data:reader.result.split(',')[1]});reader.readAsDataURL(file);

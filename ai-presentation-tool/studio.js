@@ -1,7 +1,7 @@
 import { covers } from '../ai-stream-ppt/covers.js';
 import { styles, sections, skills } from './catalog.js';
 import { mountWall } from './wall.js';
-import * as bridge from './bridge.js?v=studio6';
+import * as bridge from './bridge.js?v=file-stream1';
 
 const $ = id => document.getElementById(id);
 const styleById = new Map(styles.map(item => [item.id,item]));
@@ -36,7 +36,7 @@ let isPrivate = false, inputWasPrivate = false, inBrief = Boolean(draft.messages
 let viewMode = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'grid' : 'flow';
 let inspecting = null, activeJob = null, busy = false, retry = null, pollTimer;
 let pendingFiles = [];
-const maxFiles = 6, maxFileBytes = 32 * 1024 ** 2;
+const maxFiles = 6;
 const allowedExtensions = $('attachments').accept.split(',');
 function storeDraft() {
   if (!isPrivate) {
@@ -426,8 +426,8 @@ function addFiles(files) {
     }
     next.push(file);
   }
-  if (next.length + selectedImages().length > maxFiles || next.reduce((sum, f) => sum + f.size, 0) > maxFileBytes) {
-    fileError('Можно приложить до 6 файлов, включая выбранные иллюстрации, общим объёмом до 32 МБ.');
+  if (next.length + selectedImages().length > maxFiles) {
+    fileError('Можно приложить до 6 файлов, включая выбранные иллюстрации.');
     return;
   }
   pendingFiles = next;
@@ -569,7 +569,7 @@ $('composer').onsubmit=async e=>{
   if(retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
   try{
     if(!bridge.connected()){notice('Подтвердите подключение в окне Codex.');await bridge.connect()}
-    refreshDraft();notice('Передаю запрос в Codex…');
+    refreshDraft();notice(files.length ? 'Передаю файлы на Mac…' : 'Передаю запрос в Codex…');
     // A standalone document starts a fresh deck. Written follow-ups keep the previous materials.
     const newDeckFromFiles = !typed && draft.format !== 'chat';
     const eligible = newDeckFromFiles ? [] : draft.messages.filter(m=>!m.private && m.kind!=='image');
@@ -578,7 +578,7 @@ $('composer').onsubmit=async e=>{
     const previous=eligible.filter(m=>(m.context||m.file)&&m.job).at(-1)?.job;
     const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
       effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
-      source:draft.source,target:draft.target,history,previous,images,files:await Promise.all(files.map(bridge.encodeFile))});
+      source:draft.source,target:draft.target,history,previous,images},files);
     const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true,attachments:files.map(({name,size})=>({name,size}))};
     draft.messages.push(m);if(draft.text.trim()===message)draft.text='';
     selectedImages().forEach(m=>{m.attached=false});
