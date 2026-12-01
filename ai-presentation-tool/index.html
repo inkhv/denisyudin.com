@@ -9,8 +9,8 @@
   <title>Студия презентаций · Presento</title>
   <link rel="icon" href="./mark.svg?v=presento" type="image/svg+xml">
   <link rel="stylesheet" href="../ai-stream-ppt/fonts.css">
-  <link rel="stylesheet" href="./studio.css?v=connections1">
-  <script type="module" src="./studio.js?v=connections1"></script>
+  <link rel="stylesheet" href="./studio.css?v=attachments1">
+  <script type="module" src="./studio.js?v=attachments1"></script>
 </head>
 <body>
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -25,6 +25,7 @@
     <symbol id="i-level" viewBox="0 0 24 24"><path d="M5 19v-5m7 5V9m7 10V4" stroke-width="2.8"/></symbol>
     <symbol id="i-model" viewBox="0 0 24 24"><path d="m12 2 8.5 5v10L12 22l-8.5-5V7ZM3.5 7l8.5 5 8.5-5M12 12v10"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="m8 13 7.5-7.5a3 3 0 0 1 4.2 4.2L9.8 19.6a5 5 0 0 1-7.1-7.1l10-10M6.5 14.5l8.4-8.4"/></symbol>
     <symbol id="i-panel" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
     <symbol id="i-save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 17v3h16v-3"/></symbol>
@@ -66,14 +67,18 @@
         <div id="chosen-template" class="selection" hidden><button type="button" id="template-detail"></button><button type="button" id="clear-template" aria-label="Снять шаблон"><svg><use href="#i-close"/></svg></button></div>
         <div id="chosen" class="selection" hidden><button type="button" id="chosen-detail"></button><button type="button" id="clear" aria-label="Снять оформление"><svg><use href="#i-close"/></svg></button></div>
         <div id="image-attachments"></div>
+        <ul id="pending-files" class="file-list" aria-label="Вложения к сообщению" hidden></ul>
+        <div id="file-error" role="status" hidden></div>
         <div id="run-notice" role="status" hidden></div><div id="output-actions" hidden></div>
         <div class="prompt-heading"><label for="prompt" id="prompt-label">Какую презентацию собрать?</label><button type="button" id="example">Вставить пример</button></div>
         <textarea id="prompt" rows="2" placeholder="Укажите тему, для кого слайды и сколько их нужно." maxlength="16000"></textarea>
         <div class="composer-controls">
+          <input id="attachments" type="file" multiple accept=".md,.txt,.docx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.csv" hidden>
+          <button type="button" class="settings-button" id="attach-files" title="Выберите файлы или перетащите их в поле сообщения. До 6 файлов, всего до 32 МБ."><svg aria-hidden="true"><use href="#i-clip"/></svg>Прикрепить файл</button>
           <label class="select"><svg><use href="#i-model"/></svg><span aria-hidden="true" id="model-name">GPT-6.2 Sol</span><select id="model" aria-label="Модель для сборки"><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-6.2-astra">GPT-6.2 Astra</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><svg><use href="#i-level"/></svg><span aria-hidden="true" id="effort-name">Средняя глубина</span><span aria-hidden="true" id="effort-short">Средне</span><select id="effort" aria-label="Глубина погружения"><option value="Быстро">Быстро</option><option selected value="Средняя глубина">Средняя глубина</option><option value="Глубоко">Глубоко</option></select><svg class="chev"><use href="#i-down"/></svg></label>
           <label class="select"><span aria-hidden="true" id="format-name">PowerPoint</span><select id="format" aria-label="Результат сборки"><option value="pptx">PowerPoint</option><option value="html">HTML</option><option value="figma">Figma</option><option value="chat">Чат</option></select><svg class="chev"><use href="#i-down"/></svg></label>
-          <button type="button" class="settings-button" id="options" title="Файлы, источники и пресеты" aria-label="Файлы, источники и пресеты"><span>＋</span><span id="file-count"></span></button>
+          <button type="button" class="settings-button" id="options" title="Источники Figma и пресеты" aria-label="Источники Figma и пресеты"><span>＋</span></button>
           <button type="button" class="settings-button" id="open-image" aria-haspopup="dialog">Иллюстрация</button>
           <button id="privacy" type="button" role="switch" aria-checked="false" aria-label="Конфиденциальные данные" title="Конфиденциальный бриф хранится только в памяти"><svg class="lock"><use href="#i-lock"/></svg><span>Конфиденциально</span><i class="switch"></i></button>
           <button id="send" type="submit" disabled><span id="send-label">Собрать PowerPoint</span><svg aria-hidden="true"><use href="#i-up"/></svg></button>
@@ -93,8 +98,6 @@
   </dialog>
   <dialog id="settings" aria-labelledby="settings-title"><div class="detail-body">
     <h2 id="settings-title">Параметры сборки</h2>
-    <label>Исходные материалы<input id="attachments" type="file" multiple accept=".md,.txt,.docx,.pptx,.pdf,.png,.jpg,.jpeg,.webp,.csv"></label>
-    <p id="attachment-info">До 6 файлов, суммарно до 32 МБ.</p>
     <label>Дополнительные пресеты<select id="extra-preset"><option value="">Выбор из библиотеки</option></select></label>
     <label>Источник в Figma<input type="url" id="source-figma" placeholder="Ссылка на исходный файл или секцию"></label>
     <label>Куда собрать в Figma<input type="url" id="target-figma" placeholder="Файл для новой секции"></label>

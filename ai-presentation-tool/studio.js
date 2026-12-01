@@ -35,6 +35,9 @@ const draft = restore();
 let isPrivate = false, inputWasPrivate = false, inBrief = Boolean(draft.messages.length);
 let viewMode = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'grid' : 'flow';
 let inspecting = null, activeJob = null, busy = false, retry = null, pollTimer;
+let pendingFiles = [];
+const maxFiles = 6, maxFileBytes = 32 * 1024 ** 2;
+const allowedExtensions = $('attachments').accept.split(',');
 function storeDraft() {
   if (!isPrivate) {
     try {
@@ -178,7 +181,7 @@ function selectedImages() {
 }
 function toggleImage(m) {
   if(isPrivate || busy)return;
-  if(!m.attached && selectedImages().length + $('attachments').files.length >= 6){
+  if(!m.attached && selectedImages().length + pendingFiles.length >= maxFiles){
     notice('К заданию можно приложить до шести исходников.');return;
   }
   m.attached=!m.attached;refreshDraft();
@@ -206,6 +209,9 @@ const formatActions = {
   pptx:'Собрать PowerPoint', html:'Собрать HTML', figma:'Собрать в Figma', chat:'Спросить Codex'
 };
 const exampleTask = 'Собери пять слайдов по «Сказке о рыбаке и рыбке» для третьего класса. Покажи, как менялись просьбы старухи. Заверши вопросом для обсуждения.';
+function canSummarizeFiles() {
+  return !isPrivate && !inputWasPrivate && draft.format === 'chat' && pendingFiles.length > 0;
+}
 function updateComposer() {
   const local = isPrivate || inputWasPrivate;
   const followUp = draft.messages.some(m => !m.private && m.kind!=='image' && (m.context || m.file));
@@ -214,7 +220,13 @@ function updateComposer() {
   $('prompt').placeholder = local ? 'Запись останется в этой вкладке.' : followUp ? 'Например, сократи заголовок второго слайда.' :
     draft.format === 'chat' ? 'Например, предложи план выступления для команды.' : 'Укажите тему, для кого слайды и сколько их нужно.';
   $('send-label').textContent = local ? 'Добавить заметку' : busy ? (activeJob ? 'Codex работает…' : 'Отправляем…') : formatActions[draft.format];
-  $('send').disabled = busy || !draft.text.trim();
+  if (canSummarizeFiles() && !draft.text.trim() && !busy) {
+    $('prompt').placeholder = 'Задайте вопрос или отправьте файлы, чтобы получить краткое описание.';
+    $('send-label').textContent = 'Описать файлы';
+  }
+  $('send').disabled = busy || (!draft.text.trim() && !canSummarizeFiles());
+  $('attach-files').disabled = busy || local;
+  $('attachments').disabled = busy || local;
   $('example').hidden = local || busy || draft.messages.length > 0 || Boolean(draft.text);
 }
 function refreshDraft() {
@@ -235,6 +247,7 @@ function refreshDraft() {
     button.append(el('span',null,'Иллюстрация · '+m.text),icon('close'));button.onclick=()=>toggleImage(m);
     return button;
   }));
+  renderPendingFiles();
   updateComposer();
   $('effort-name').textContent=d.effort;
   $('effort-short').textContent=d.effort===efforts[1]?'Средне':d.effort;
@@ -254,7 +267,14 @@ function refreshDraft() {
     if(m.link && /^https:\/\/(www\.)?figma\.com\//.test(m.link)) {
       const a=el('a','result-file','Открыть в Figma');a.href=m.link;a.target='_blank';a.rel='noopener noreferrer';reply.append(a);
     }
-    return [el('li','user',m.text),reply];
+    const user = el('li','user',m.text);
+    if (m.attachments?.length) {
+      const list = el('ul','file-list');
+      list.setAttribute('aria-label','Отправленные файлы');
+      list.append(...m.attachments.map(file => fileChip(file)));
+      user.append(list);
+    }
+    return [user,reply];
   }));
   $('download').hidden=!d.messages.length;
   $('chat-title').textContent=d.messages.length ? 'Чат и файлы' : isPrivate ? 'Здесь будут ваши заметки' : 'Здесь появится результат';
@@ -320,7 +340,7 @@ $('privacy').onclick=()=>{
     // Switching on protects even the text already entered before the switch.
     draft.messages.forEach(m=>{m.private=true});
     inputWasPrivate=Boolean(draft.text); retry=null;
-    draft.source='';draft.target='';$('attachments').value='';filesChanged();notice('');
+    draft.source='';draft.target='';pendingFiles=[];fileError('');notice('');
     draft.messages.forEach(m=>{delete m.job;delete m.file;delete m.link;delete m.pending});
     try { sessionStorage.removeItem(storageKey) } catch { /* Storage may be disabled. */ }
   }
@@ -342,10 +362,70 @@ $('download').onclick=download;
 const extraPresets=['scb-dark','b2b','b2b-light','cowork-simple','halva-b2b','rm-paper','rm-ink','rm-pitch','rm-ink-scb','y360'];
 for(const name of extraPresets) $('extra-preset').add(new Option(name,'md:'+name));
 $('extra-preset').add(new Option('Школа оратора','speaker-training'));
-function filesChanged() {
-  const files=Array.from($('attachments').files);
-  $('file-count').textContent=files.length || '';
-  $('attachment-info').textContent=files.length?files.map(f=>f.name).join(' · '):'До 6 файлов, суммарно до 32 МБ.';
+function fileError(text) {
+  $('file-error').textContent = text;
+  $('file-error').hidden = !text;
+}
+function fileChip(file, remove) {
+  const chip = el('li','file-chip');
+  const name = el('span','file-name',file.name);
+  name.title = file.name;
+  const size = file.size < 1024 ? file.size + ' Б' : file.size < 1024 ** 2
+    ? Math.ceil(file.size / 1024) + ' КБ' : (file.size / 1024 ** 2).toLocaleString('ru', {maximumFractionDigits:1}) + ' МБ';
+  chip.append(icon('clip'), name, el('span','file-size',size));
+  if (remove) {
+    const button = el('button');
+    button.type = 'button';
+    button.disabled = busy;
+    button.setAttribute('aria-label','Убрать ' + file.name);
+    button.append(icon('close'));
+    button.onclick = remove;
+    chip.append(button);
+  }
+  return chip;
+}
+function renderPendingFiles() {
+  const list = $('pending-files');
+  list.replaceChildren(...pendingFiles.map((file, index) => fileChip(file, () => {
+    pendingFiles.splice(index, 1);
+    retry = null;
+    fileError('');
+    renderPendingFiles();
+    updateComposer();
+    (list.children[index]?.querySelector('button') || $('attach-files')).focus();
+  })));
+  list.hidden = !pendingFiles.length;
+}
+function addFiles(files) {
+  if (!files.length || $('attach-files').disabled) return;
+  const next = [...pendingFiles];
+  // Match the Mac service, which replaces an earlier source with the same normalized name.
+  const serviceName = file => file.name.replace(/[^\p{L}\p{N}_. -]/gu, '_').normalize('NFC').toLowerCase();
+  for (const file of files) {
+    const extension = file.name.match(/\.[^.]+$/)?.[0].toLowerCase();
+    if (!allowedExtensions.includes(extension)) {
+      fileError('Формат «' + file.name + '» не поддерживается. Подойдут PDF, DOCX, PPTX, TXT, MD, CSV, PNG, JPG и WEBP.');
+      return;
+    }
+    if ([...file.name].length > 120) {
+      fileError('Сократите имя файла «' + file.name + '» до 120 символов вместе с расширением.');
+      return;
+    }
+    if (next.some(other => serviceName(other) === serviceName(file))) {
+      fileError('Файл «' + file.name + '» уже выбран. Для замены уберите предыдущий файл или переименуйте новый.');
+      return;
+    }
+    next.push(file);
+  }
+  if (next.length + selectedImages().length > maxFiles || next.reduce((sum, f) => sum + f.size, 0) > maxFileBytes) {
+    fileError('Можно приложить до 6 файлов, включая выбранные иллюстрации, общим объёмом до 32 МБ.');
+    return;
+  }
+  pendingFiles = next;
+  retry = null;
+  fileError('');
+  renderPendingFiles();
+  updateComposer();
 }
 function notice(text){$('run-notice').textContent=text;$('run-notice').hidden=!text}
 function controls(items=[]) {
@@ -429,7 +509,28 @@ $('image-form').onsubmit=async e=>{
   }
 };
 $('options').onclick=()=>$('settings').showModal();
-$('attachments').onchange=filesChanged;
+$('attach-files').onclick = () => $('attachments').click();
+$('attachments').onchange = e => {
+  addFiles(Array.from(e.target.files));
+  e.target.value = '';
+};
+const composer = $('composer');
+composer.ondragover = e => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  const allowed = !$('attach-files').disabled;
+  e.dataTransfer.dropEffect = allowed ? 'copy' : 'none';
+  composer.classList.toggle('file-over', allowed);
+};
+composer.ondragleave = e => {
+  if (!composer.contains(e.relatedTarget)) composer.classList.remove('file-over');
+};
+composer.ondrop = e => {
+  composer.classList.remove('file-over');
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  addFiles(Array.from(e.dataTransfer.files));
+};
 $('save-settings').onclick=()=>{
   const inputs=[$('source-figma'),$('target-figma')];
   for(const i of inputs){
@@ -443,15 +544,15 @@ $('save-settings').onclick=()=>{
 };
 $('composer').onsubmit=async e=>{
   e.preventDefault(); if(busy) return;
-  const message=draft.text.trim();if(!message)return;
+  const message=draft.text.trim() || (canSummarizeFiles() ? 'Кратко опиши содержимое приложенных файлов.' : '');if(!message)return;
   if(isPrivate||inputWasPrivate){
     draft.messages.push({text:message,reply:'Запись сохранена только в памяти вкладки.',private:true});draft.text='';
     inputWasPrivate=false;inBrief=true;renderMode();refreshDraft();$('brief').scrollTop=$('brief').scrollHeight;return;
   }
   if(draft.format==='figma'&&!draft.target){$('settings').showModal();$('target-figma').focus();return}
-  const files=Array.from($('attachments').files);
+  const files=[...pendingFiles];
   const images=selectedImages().map(m=>m.job);
-  if(files.length+images.length>6||files.reduce((sum,f)=>sum+f.size,0)>32*1024**2){notice('Можно приложить до 6 файлов общим объёмом до 32 МБ.');return}
+  fileError('');
   busy=true;refreshDraft();
   const fingerprint=JSON.stringify([message,draft.format,draft.model,draft.effort,draft.template,draft.choice,draft.extra,draft.target,draft.source,draft.messages.length,images,files.map(f=>[f.name,f.lastModified,f.size])]);
   if(retry?.fingerprint!==fingerprint) retry={fingerprint,id:crypto.randomUUID()};
@@ -465,13 +566,13 @@ $('composer').onsubmit=async e=>{
     const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
       effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
       source:draft.source,target:draft.target,history,previous,images,files:await Promise.all(files.map(bridge.encodeFile))});
-    const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true};
+    const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true,attachments:files.map(({name,size})=>({name,size}))};
     draft.messages.push(m);if(draft.text.trim()===message)draft.text='';
     selectedImages().forEach(m=>{m.attached=false});
-    retry=null;$('attachments').value='';filesChanged();
+    retry=null;pendingFiles=[];
     inBrief=true;renderMode();refreshDraft();await watch(m);
   }catch(err){
-    busy=false;refreshDraft();notice(err.status===409 ? 'На этом Mac уже идёт сборка. Ваш текст остался в поле. Отправьте его ещё раз, когда сборка закончится.' : err.message);
+    busy=false;refreshDraft();notice(err.status===409 ? 'На этом Mac уже идёт сборка. Задание осталось в поле. Отправьте его ещё раз, когда сборка закончится.' : err.message);
     if(err.status===410){for(const m of draft.messages){delete m.job;delete m.file}storeDraft()}
   }
 };

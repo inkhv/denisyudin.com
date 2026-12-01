@@ -224,3 +224,15 @@ li.reply { white-space:pre-wrap }
 #image-attachments button { max-width: 100%; padding: 3px 7px; font-size: 12px }
 #image-attachments button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 #image-form .apply:disabled, #open-image:disabled { opacity: .5 }
+#attach-files:disabled { opacity: .5 }
+#composer.file-over { outline: 2px dashed var(--accent); outline-offset: -3px }
+.file-list { display: flex; flex-wrap: wrap; gap: 5px; list-style: none; margin: 0 0 8px; padding: 0 }
+.file-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 8px; border: 1px solid #514b45; border-radius: 8px; color: #e7e1dc; font-size: 12px }
+.file-chip svg { width: 14px; height: 14px }
+.file-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+.file-size { flex-shrink: 0; color: var(--muted) }
+.file-chip button { padding: 5px; margin-right: -4px; border-radius: 4px }
+.file-chip button:hover { background: #45403b }
+#messages .file-list { margin: 7px 0 0 }
+#messages .file-chip { max-width: 100% }
+#file-error { padding: 0 5px 8px; color: #ffc1a8; font-size: 12px }
