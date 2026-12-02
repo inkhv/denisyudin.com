@@ -36,6 +36,10 @@ main {max-width:1760px; margin:auto; padding:24px 48px 0}
 .title-text h1 span {display:block}
 .meta-row {display:flex; flex-wrap:wrap; gap:8px 20px; font-size:12px; color:var(--muted); margin:20px 0 32px}
 .meta-row b {color:var(--ink); font-weight:600}
+.videos {display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; font-size:14px}
+.videos a {display:inline-flex; gap:6px; align-items:center; padding:10px 14px; border:1px solid var(--line); border-radius:24px; text-decoration:none}
+.videos a:hover {border-color:var(--ink)}
+.videos svg {width:16px; height:16px; fill:currentColor}
 
 /* группа = синий заголовок раздела + серое поле с карточками */
 .group {margin-top:36px}
@@ -85,7 +89,11 @@ footer a:hover {text-decoration:underline}
   .site-header>div span {display:none}
   .title-text h1 {font-size:clamp(30px,9vw,60px)}
   .bar {border-radius:24px 24px 0 0}
-  .cards {justify-content:center; gap:24px; padding:20px 16px 28px}
+  .cards {grid-template-columns:minmax(0,304px); justify-content:center; gap:24px; padding:20px 8px 28px}
+  .card,.card .img img {max-width:100%}
   .daynav {flex-wrap:wrap}
   footer {flex-direction:column; gap:8px}
+}
+@media(max-width:360px) {
+  main {padding-inline:8px}
 }
