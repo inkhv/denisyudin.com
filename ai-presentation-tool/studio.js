@@ -1,14 +1,16 @@
 import { editBrief, describeBrief } from './briefing.js';
 import { covers } from '../ai-stream-ppt/covers.js';
-import { styles, sections, skills } from './catalog.js';
+import { styles as rmStyles, sections, skills } from './catalog.js?v=creative-slides1';
+import { creativeStyles } from './creative-styles.js';
 import { mountWall } from './wall.js';
 import * as bridge from './bridge.js?v=file-stream1';
 
 const $ = id => document.getElementById(id);
+const creativeById = new Map(creativeStyles.map(item => [item.id, item]));
+const styles = [...creativeStyles, ...rmStyles];
 const styleById = new Map(styles.map(item => [item.id,item]));
 const templates = covers.map(item => ({ ...item, image: '../ai-stream-ppt/assets/cover-' + item.id + '.webp' }));
 const catalog = new Map([...templates,...styles].map(item => [item.id,item]));
-const galleryOrder = [7,6,2,5,11,3,13,4,10,14,9,1,8,12].map(i => styleById.get('S'+i));
 const models = Array.from($('model').options,o=>o.value);
 const efforts = Array.from($('effort').options,o=>o.value);
 const storageKey = 'ai-stream-presentation.brief.v1';
@@ -64,18 +66,30 @@ function icon(name) {
   use.setAttribute('href','#i-'+name); svg.setAttribute('aria-hidden','true'); svg.append(use); return svg;
 }
 function picture(item,cls='art') {
-  if (item.image) {
-    const img=el('img',cls); img.src=item.image; img.alt=''; img.draggable=false; return img;
+  const image = item.preview || item.image;
+  if (image) {
+    const img=el('img',cls); img.src=image; img.alt=''; img.draggable=false; return img;
   }
   const poster=el('span',cls+' poster');
   const lettering=el('span'); lettering.append('ИТОГИ',el('br'),'КВАРТАЛА'); poster.append(lettering); return poster;
 }
-function figma(item,node=item.node) {
-  const file=styleById.has(item.id) ? '2OA0xMOG0xCY0lNGWW7Vtd/RM-Layout-Lab' : 'CSJO6EHIsKkp0TfBQavCxt/AI-STREAM-PP';
+const aiStreamFile = 'CSJO6EHIsKkp0TfBQavCxt/AI-STREAM-PP';
+const rmFile = '2OA0xMOG0xCY0lNGWW7Vtd/RM-Layout-Lab';
+function styleLibrary(item) { return creativeById.has(item.id) ? 'Creative slides' : 'RM Library' }
+function figma(item, node=item.node, file=styleById.has(item.id) && !creativeById.has(item.id) ? rmFile : aiStreamFile) {
   return 'https://www.figma.com/design/'+file+'?node-id='+node.replace(':','-');
 }
 function sourceLinks(item) {
-  if (styleById.has(item.id)) return [['Макеты в Figma',figma(item)]];
+  if (creativeById.has(item.id)) {
+    const links = [['Референс в Figma', figma(item)]];
+    if (item.series) links.push(['Вся серия', figma(item, item.series)]);
+    return links;
+  }
+  if (styleById.has(item.id)) {
+    const links = [['Макеты в Figma', figma(item)]];
+    if (item.previewNode) links.push(['Обложка в Creative slides', figma(item, item.previewNode, aiStreamFile)]);
+    return links;
+  }
   const refs = sections[item.node] || [];
   return [['Шаблон в Figma',figma(item)],['Исходная обложка',figma(item,item.cover)],...refs.map(([name,id])=>[name,figma(item,id)])];
 }
@@ -83,7 +97,8 @@ function inspect(item) {
   inspecting=item;
   const isStyle=styleById.has(item.id);
   $('detail-art').replaceChildren(picture(item,'detail-picture'));
-  $('detail-type').textContent=isStyle ? 'RM Library / '+item.id : item.type;
+  $('detail-art').classList.toggle('full-slide', creativeById.has(item.id) || Boolean(item.preview));
+  $('detail-type').textContent=isStyle ? styleLibrary(item)+' / '+item.id : item.type;
   $('detail-title').textContent=item.title;
   $('detail-note').textContent=isStyle ? item.note : skills[item.id] ? 'Пресет AI Stream · '+skills[item.id] : 'Мастер-макеты и исходная обложка из AI Stream.';
   $('refs').replaceChildren(...sourceLinks(item).map(([name,url])=>{
@@ -123,13 +138,14 @@ function makeCard(item) {
   const b=el('button','card'); b.dataset.id=item.id; b.setAttribute('aria-label',item.title+' · '+item.id);
   const label=el('span','card-copy');
   label.append(el('small',null,item.category),el('strong',null,item.title));
-  const code='S'+item.id.slice(1).padStart(2,'0');
+  const code=item.id[0]+item.id.slice(1).padStart(2,'0');
+  b.classList.toggle('slide-cover', creativeById.has(item.id) || Boolean(item.preview));
   b.append(picture(item),el('span','shade'),el('span','style-id',code),label,el('span','card-glyph'));
   setCardState(b);
   b.addEventListener('click',()=>inspect(item)); return b;
 }
 $('grid').append(...styles.map(makeCard));
-const resizeWall=mountWall($('wall'),galleryOrder,makeCard);
+const resizeWall=mountWall($('wall'),styles,makeCard);
 function renderMode() {
   $('library').hidden=inBrief;
   $('brief').hidden=!inBrief;
@@ -313,6 +329,14 @@ function refreshDraft() {
     'Здесь собраны ваши сообщения и ответы. Продолжить работу можно в поле внизу.';
   storeDraft();
 }
+function describeStyle(item) {
+  return [
+    'Оформление презентации — '+item.title+'. '+item.note,
+    'Шрифт — '+item.type,
+    'Палитра — '+item.palette.join(', ')+'.',
+    'Композиции для обложки, иллюстрации, таблицы и колонок — '+item.layouts.join(' / ')+'.'
+  ].join('\n');
+}
 function download() {
   const d=draft, item=d.extra?null:catalog.get(d.choice);
   const lines=['# Бриф презентации','','Модель — '+d.model,'Глубина погружения — '+d.effort,'Конфиденциальные данные — '+(isPrivate?'да':'нет'),''];
@@ -321,8 +345,9 @@ function download() {
   if(template) lines.push('## Шаблон · '+template.title,'',...sourceLinks(template).map(([name,url])=>'- ['+name+']('+url+')'),'');
   if (d.extra) lines.push('Пресет — '+d.extra,'');
   if (item) {
-    lines.push('## '+item.title,'',styleById.has(item.id)?'Кастомный стиль RM · '+item.id:'Готовый шаблон · '+item.type);
-    if (item.note) lines.push(item.note,'Палитра — '+item.palette.join(', '),'Макеты обложки, ключевого визуала, таблицы и колонок — '+item.layouts.join(', '));
+    lines.push('## '+item.title,'',styleById.has(item.id)?styleLibrary(item)+' · '+item.id:'Готовый шаблон · '+item.type);
+    if (creativeById.has(item.id)) lines.push(describeStyle(item));
+    else if (item.note) lines.push(item.note,'Палитра — '+item.palette.join(', '),'Макеты обложки, ключевого визуала, таблицы и колонок — '+item.layouts.join(', '));
     if (skills[item.id]) lines.push('Пресет — '+skills[item.id]);
     lines.push('',...sourceLinks(item).map(([name,url])=>'- ['+name+']('+url+')'),'');
   }
@@ -616,11 +641,22 @@ $('composer').onsubmit=async e=>{
     const history=eligible.flatMap(m=>m.agent&&m.reply?[{role:'user',text:m.text},{role:'assistant',text:m.reply}]:[{role:'user',text:m.text}]);
     const guidance=describeBrief(draft.briefing);
     const maskRules=masked ? 'Вложение обезличено. Сохрани каждую метку ⟦P…⟧ целиком, включая её маску и ID. Используй все метки. Распределяй их по текстовым блокам, которые можно редактировать. Для чата верни свёрстанный текст с заголовками Markdown.' : '';
-    history.push({role:'user',text:[message,guidance,maskRules].filter(Boolean).join('\n\n')});
+    // Creative slides travel with the brief so that Macs with an earlier RM catalog can render them too.
+    const creative = !draft.extra && creativeById.get(draft.choice);
+    const materials = [...files];
+    let design = creative ? describeStyle(creative) : '';
+    if (creative && !masked && draft.format !== 'chat' && files.length + images.length < maxFiles) {
+      const response = await fetch(creative.image);
+      if (!response.ok) throw Error('Не удалось загрузить обложку выбранного стиля. Повторите отправку.');
+      const name = 'style-reference-'+creative.id+'.webp';
+      materials.push(new File([await response.blob()], name, {type:'image/webp'}));
+      design += '\nВ '+name+' показан образец оформления. Используй его композицию, цвета и типографику. Текст и цифры презентации бери из брифа и пользовательских материалов.';
+    }
+    history.push({role:'user',text:[message,guidance,design,maskRules].filter(Boolean).join('\n\n')});
     const previous=eligible.filter(m=>(m.context||m.file)&&m.job).at(-1)?.job;
     const {id}=await bridge.submit({request_id:retry.id,private:false,format:draft.format,model:draft.model,
-      effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||draft.choice||draft.template,template:draft.template,
-      source:masked?'':draft.source,target:masked?'':draft.target,masked_source:!!masked,history,previous,images},files);
+      effort:['low','medium','high'][efforts.indexOf(draft.effort)],choice:draft.extra||(creative ? draft.template : draft.choice)||draft.template,template:draft.template,
+      source:masked?'':draft.source,target:masked?'':draft.target,masked_source:!!masked,history,previous,images},materials);
     const m={text:message,reply:'Codex работает…',job:id,pending:true,agent:true,masked:!!masked,maskedStart:newMaskedFile,attachments:files.map(({name,size})=>({name,size}))};
     draft.messages.push(m);if(draft.text.trim()===message)draft.text='';
     selectedImages().forEach(m=>{m.attached=false});

@@ -93,7 +93,9 @@ export const styles = [
       "serif",
       "plain"
     ],
-    "image": "art/s5.webp"
+    "image": "art/s5.webp",
+    "preview": "art/museum-gallery.webp",
+    "previewNode": "2160:1376"
   },
   {
     "id": "S6",

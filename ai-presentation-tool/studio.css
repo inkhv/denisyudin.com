@@ -75,6 +75,12 @@ h1 { margin: 0; font-size: clamp(22px,2.25vw,37px); font-weight: 550; line-heigh
 .card .art,.card .shade,.detail-picture { position: absolute; inset: 0; width: 100%; height: 100% }
 .art { object-fit: cover; pointer-events: none }
 .card .shade { background: linear-gradient(180deg,#0b0b0b2f,transparent 23%,transparent 42%,#08070619 54%,#080706c7 100%); pointer-events: none }
+.card.slide-cover { background: #201f1e }
+.card.slide-cover .art { height: 70%; object-fit: contain }
+.card.slide-cover .shade { display: none }
+.card.slide-cover .card-copy { bottom: 5%; gap: 0 }
+.card.slide-cover .card-copy strong { font-size: clamp(17px,1.4vw,26px) }
+#detail-art.full-slide img { object-fit: contain }
 .style-id { position: absolute; top: 13px; left: 14px; padding: 3px 6px; margin: 0; border-radius: 4px; color: white; background: #171614a8; font: 10px/1.15 var(--mono); letter-spacing: .03em }
 .card-copy { position: absolute; bottom: 14px; left: 15px; right: 12px; display: grid; gap: 2px }
 .card-copy small { color: #ffffffdc; font-size: 11px; font-weight: 450; text-shadow: 0 1px 4px #000a }
